@@ -183,7 +183,7 @@ details summary{cursor:pointer;margin-top:14px;font-size:15px;color:var(--print)
  <section class="band sec" id="secVer"><div class="wrap"><h2>Kontering</h2><p class="mut lead" id="verLead"></p><div id="vers"></div></div></section>
  <section class="band sec" id="secVat"><div class="wrap grid2"><div><h2>Momsdeklaration</h2><div id="vat"></div></div><div><h2>Periodisk sammanställning</h2><div id="ps"></div></div></div></section>
  <section class="band sec" id="secClaude"><div class="wrap"><h2>Lägg upp i Accounted</h2>
-  <div id="acctBox" hidden><p class="mut lead">Accounted är kopplat. Rapporten följer med som underlag i PDF, och allt hamnar som väntande tills du godkänner i Accounted.</p><div id="acct"></div><p class="mut small">Eller kopiera texten och klistra in den hos Claude:</p></div>
+  <div id="acctBox" hidden><p class="mut lead" id="acctLead">Accounted är kopplat. Rapporten följer med som underlag i PDF, och allt hamnar som väntande tills du godkänner i Accounted.</p><div id="acct"></div><p class="mut small">Eller kopiera texten och klistra in den hos Claude:</p></div>
   <p class="mut lead" id="leadP">Kopiera texten och klistra in den hos Claude med Accounted kopplat. Claude lägger upp verifikationen för ditt godkännande. Inget bokförs automatiskt.</p>
   <textarea id="out" readonly aria-label="Text till Claude"></textarea><div class="btns"><button class="btn dark" id="btnCopy" type="button">Kopiera</button><span id="copied" class="small mut" role="status"></span></div>
  </div></section>
@@ -386,7 +386,7 @@ const SAMPLE_A='Start Date\tEnd Date\tUPC\tISRC/ISBN\tVendor Identifier\tQuantit
  [[3,'52.80','158.40','SEK','S','SE','79.00','SEK'],[2,'4.26','8.52','EUR','S','DE','6.99','EUR'],[1,'4.26','4.26','EUR','S','FR','6.99','EUR'],[2,'4.20','8.40','USD','S','US','5.99','USD']]
  .map(r=>`10/01/2026\t10/31/2026\t\t\tplus_m\t${r[0]}\t${r[1]}\t${r[2]}\t${r[3]}\t${r[4]}\t1234567890\tExempelbolaget\tExempelappen Plus\t\t\tIA1\t\t${r[5]}\t\t\t${r[6]}\t${r[7]}`).join('\n')+'\nTotal_Rows\t4\nTotal_Amount\t179.58\nTotal_Units\t8';
 
-let sources=[],isSample=false,lastVs=[],acct={},mcp=null,haveAcc=null;
+let sources=[],isSample=false,lastVs=[],acct={},mcp=null,api=null,haveAcc=null;
 const opt={method:'kontant',acc:{},devMoR:{},sek:{},ent:{},bank:{},dest:{},adiVat:''};
 const fresh=()=>{Object.assign(opt,{devMoR:{},sek:{},ent:{},bank:{},dest:{}});acct={}};
 
@@ -483,6 +483,12 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const uuid=()=>{try{return crypto.randomUUID()}catch(e){return 'x'+Date.now()+Math.random().toString(16).slice(2)}};
 function errText(e){
  const c=e&&e.code,m=String(e&&e.message||'');
+ if(e&&e.api){
+  if(e.status===401)return 'Accounted godkände inte API-nyckeln. Kontrollera nyckeln och starta om servern.';
+  if(c==='INSUFFICIENT_SCOPE')return 'API-nyckeln saknar behörighet för det här: '+m;
+  if(c==='TEST_KEY_WRITE_BLOCKED')return 'Testnyckeln får inte spara det här. Använd en skarp nyckel.';
+  return 'Accounted sa nej: '+(m.length>300?m.slice(0,300)+'…':m);
+ }
  return ({needs_reauth:'Kopplingen till Accounted har gått ut. Anslut Accounted igen under Inställningar → Kopplingar på claude.ai.',
   server_not_connected:'Accounted är inte kopplat. Lägg till Accounted under Inställningar → Kopplingar på claude.ai.',
   selection_required:'Du har flera Accounted-kopplingar. Välj en i rutan som Claude visar och försök igen.',
@@ -495,17 +501,23 @@ function errText(e){
   tool_error:'Accounted sa nej: '+(m.length>300?m.slice(0,300)+'…':m)})[c]||('Fel mot Accounted: '+(m||c||'okänt'));
 }
 const payloadOf=r=>r&&r.payload!=null?r.payload:r;
+async function apiCall(name,o={}){
+ const r=await fetch('/api/accounted/'+name+(o.query||''),o.body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)}:{});
+ const j=await r.json().catch(()=>null);
+ if(!r.ok)throw {api:true,status:r.status,code:(j&&j.error&&j.error.code)||'HTTP_'+r.status,message:(j&&j.error&&j.error.message)||'HTTP '+r.status};
+ return j;
+}
 function opNo(p){if(!p||typeof p!=='object')return '';const o=p.pending_operation||p.operation||p;return o.operation_number!=null?'#'+o.operation_number:''}
 function txList(p){const a=Array.isArray(p)?p:(p&&(p.transactions||p.items||p.data))||[];return a.map(t=>({id:t.id||t.transaction_id,date:String(t.date||t.booking_date||t.transaction_date||'').slice(0,10),text:String(t.description||t.merchant_name||t.counterparty||t.text||''),amount:Math.round(Number(t.amount)*100)})).filter(t=>t.id)}
 function fillAccList(list){$('accList').innerHTML=list.map(([n,t])=>`<option value="${esc(n)}">${esc(t)}</option>`).join('')}
 async function checkAccounts(){
- try{const p=payloadOf(await mcp.callTool(SRV,'accounted_list_accounts',{active_only:true,detail:'compact',limit:500}));const all=(p&&p.accounts)||[];haveAcc=new Set(all.map(a=>String(a.account_number)));fillAccList(all.map(a=>[String(a.account_number),String(a.account_name||'')]))}
+ try{const p=api?await apiCall('accounts'):payloadOf(await mcp.callTool(SRV,'accounted_list_accounts',{active_only:true,detail:'compact',limit:500}));const all=(p&&p.accounts)||[];haveAcc=new Set(all.map(a=>String(a.account_number)));fillAccList(all.map(a=>[String(a.account_number),String(a.account_name||'')]))}
  catch(e){haveAcc=null;acct._accErr=errText(e)}
  renderAcct();
 }
 function status(st){return st.msg?(st.ok&&st.done?`<div class="stamp" role="status">${esc(st.msg)}</div>`:`<p class="st ${st.ok?'':'err'}" role="status">${esc(st.msg)}</p>`)+(st.note?`<p class="st">${esc(st.note)}</p>`:''):''}
 function renderAcct(){
- const box=$('acct');if(!box||!mcp)return;
+ const box=$('acct');if(!box||!(mcp||api))return;
  if(!lastVs.length){box.innerHTML='<p class="mut">Fyll i belopp i SEK och välj bolag först.</p>';return}
  const used=[...new Set(lastVs.flatMap(v=>v.lines.map(l=>String(l.acc))))],miss=haveAcc?used.filter(a=>!haveAcc.has(a)):[];
  let h='';
@@ -523,7 +535,7 @@ function renderAcct(){
   if(st.cands){
    inner+=st.cands.length?`<ul class="cands">${st.cands.map(c=>`<li><label><span><input type="radio" name="tx${v.si}" data-pick="${v.si}" value="${esc(c.id)}"${st.pick===c.id?' checked':''}> ${esc(c.date)} ${esc(c.text)}</span><span class="num">${esc(A.kr(c.amount))}${c.amount===v.lines[0].d?' ✓':''}</span></label></li>`).join('')}</ul>`
     :'<p class="st">Ingen obokförd bankrad hittades. Synka banken i Accounted, eller lägg upp som verifikation nedan.</p>';
-   if(st.cands.length)inner+=single?`<div class="btns"><button class="btn dark" type="button" data-cat="${v.si}"${st.pick&&!st.busy&&!st.done&&!isSample?'':' disabled'}>Lägg upp bankraden med underlag</button></div>`:'<p class="st err">Utbetalningen delas på två konton (EU och utanför EU) och kan inte bokas direkt på bankraden. Lägg upp som verifikation och markera bankraden som hanterad i Accounted.</p>';
+   if(st.cands.length)inner+=single?`<div class="btns"><button class="btn dark" type="button" data-cat="${v.si}"${st.pick&&!st.busy&&!st.done&&!isSample?'':' disabled'}>${api?(st.previewed?'Bokför bankraden nu':'Förhandsgranska bokningen'):'Lägg upp bankraden med underlag'}</button></div>`:'<p class="st err">Utbetalningen delas på två konton (EU och utanför EU) och kan inte bokas direkt på bankraden. Lägg upp som verifikation och markera bankraden som hanterad i Accounted.</p>';
   }
   inner+=status(st)+`<details><summary>Ingen bankrad? Lägg upp som verifikation</summary>${voucherForm(v,k,'Använd bara om utbetalningen inte finns som bankrad i Accounted, annars bokas den två gånger.')}</details>`;
   h+=card(v,inner);
@@ -533,7 +545,7 @@ function renderAcct(){
 const card=(v,inner)=>`<div class="ver"><div class="fh"><span>${esc(v.title)}</span><span class="num">${esc(A.kr(v.tot))}</span></div><div class="body">${inner}</div></div>`;
 function voucherForm(v,k,lead){
  const st=acct[k]||{},def=v.stage==='earned'?v.date:today();
- return `<p class="small mut" style="margin-top:10px">${esc(lead)}</p><div class="inl"><label for="dt${k}">Datum</label><input type="date" id="dt${k}" data-date="${k}" value="${esc(st.date||def)}"><button class="btn dark" type="button" data-vou="${k}"${st.busy||st.done||isSample?' disabled':''}>Lägg upp verifikationen med underlag</button></div>${status(st)}`;
+ return `<p class="small mut" style="margin-top:10px">${esc(lead)}</p><div class="inl"><label for="dt${k}">Datum</label><input type="date" id="dt${k}" data-date="${k}" value="${esc(st.date||def)}"><button class="btn dark" type="button" data-vou="${k}"${st.busy||st.done||isSample?' disabled':''}>${api?'Skapa utkast i Accounted med underlag':'Lägg upp verifikationen med underlag'}</button></div>${status(st)}`;
 }
 function notesFor(v){
  const s=sources[v.si],buyers=A.parts(sources,opt).filter(p=>p.src===v.si&&p.ent).map(p=>A.ENT[p.ent].name+(A.ENT[p.ent].vat?' '+A.ENT[p.ent].vat:(p.ent==='ADI'&&opt.adiVat?' '+opt.adiVat:''))+(A.ENT[p.ent].eu?' (ruta 39)':' (ruta 40)'));
@@ -574,7 +586,8 @@ async function uploadUnderlag(v){
 async function findTx(si){
  const v=lastVs.find(x=>x.stage==='payout'&&x.si===si),st=acct[si]=acct[si]||{};st.findErr='';st.busy=true;renderAcct();
  try{
-  const p=payloadOf(await mcp.callTool(SRV,'accounted_list_uncategorized_transactions',{text:v.plat==='Google Play'?'Google':'Apple',limit:25}));
+  const q=v.plat==='Google Play'?'Google':'Apple';
+  const p=api?await apiCall('transactions',{query:'?search='+encodeURIComponent(q)}):payloadOf(await mcp.callTool(SRV,'accounted_list_uncategorized_transactions',{text:q,limit:25}));
   st.cands=txList(p).filter(c=>c.amount>0);
   const ex=st.cands.find(c=>c.amount===v.lines[0].d);if(ex&&!st.pick)st.pick=ex.id;
  }catch(e){st.findErr=errText(e)}
@@ -588,6 +601,7 @@ async function withUnderlag(st,v){
 async function categorize(si){
  const v=lastVs.find(x=>x.stage==='payout'&&x.si===si),st=acct[si];if(!st||!st.pick||st.busy||st.done||isSample)return;
  const acc=opt.method==='faktura'?opt.acc.rec:(v.eu?opt.acc.eu:opt.acc.non);
+ if(api)return categorizeApi(v,st,acc);
  st.busy=true;st.note='';const u=await withUnderlag(st,v);st.msg='Lägger upp…';renderAcct();
  try{
   const p=payloadOf(await mcp.callTool(SRV,'accounted_categorize_transaction',{transaction_id:st.pick,category:'income_services',account_override:acc,...(u.doc?{document_id:u.doc}:{}),notes:(v.plat+' '+A.monthName(v.month)+', se underlaget').slice(0,190),reason:notesFor(v),idempotency_key:uuid()}));
@@ -595,10 +609,42 @@ async function categorize(si){
  }catch(e){st.ok=false;st.msg=errText(e)}
  st.busy=false;renderAcct();
 }
+const fileNameFor=v=>'underlag-'+(v.plat==='Google Play'?'google-play':'app-store')+'-'+(sources[v.si].month||today())+'.pdf';
+const docNote=d=>d&&d.error?'Underlaget kunde inte laddas upp ('+d.error+'). Bifoga rapporten i Accounted.':'';
+async function categorizeApi(v,st,acc){
+ st.busy=true;st.note='';
+ const body={transaction_id:st.pick,account:acc,notes:(v.plat+' '+A.monthName(v.month)+'. '+notesFor(v)).slice(0,480)};
+ try{
+  if(!st.previewed){
+   st.msg='Förhandsgranskar…';st.ok=true;renderAcct();
+   await apiCall('categorize',{body:{...body,dry_run:true}});
+   st.previewed=true;st.ok=true;
+   st.msg=api.mode==='test'?'Förhandsvisningen gick igenom. Du använder en testnyckel, så inget sparas i Accounted.':'Förhandsvisningen gick igenom: bankraden bokförs på '+acc+' utan moms. Klicka på Bokför bankraden nu för att bokföra den på riktigt.';
+   if(api.mode==='test')st.done=true;
+  }else{
+   st.msg='Gör underlaget och bokför…';st.ok=true;renderAcct();
+   const r=await apiCall('categorize',{body:{...body,dry_run:false,pdf_base64:await makePdf(v),file_name:fileNameFor(v)}});
+   st.done=true;st.ok=true;st.msg='Bokförd i Accounted'+(r.result&&r.result.journal_entry_id?'':'');st.note=docNote(r.document);
+  }
+ }catch(e){st.ok=false;st.msg=errText(e)}
+ st.busy=false;renderAcct();
+}
+async function postVoucherApi(k,v,st,date){
+ st.busy=true;st.note='';st.ok=true;st.msg=api.mode==='test'?'Förhandsgranskar…':'Gör underlaget och skapar utkastet…';renderAcct();
+ try{
+  const lines=v.lines.map(l=>({account_number:String(l.acc),debit_amount:l.d!=null?l.d/100:0,credit_amount:l.c!=null?l.c/100:0,line_description:l.txt}));
+  const test=api.mode==='test';
+  const r=await apiCall('voucher',{body:{entry_date:date,description:v.title,lines,dry_run:test,...(test?{}:{pdf_base64:await makePdf(v),file_name:fileNameFor(v)})}});
+  st.done=true;st.ok=true;st.msg=test?'Förhandsvisningen gick igenom. Testnyckel, inget sparades.':'Utkast skapat i Accounted';
+  st.note=test?'':(docNote(r.document)||'Öppna utkastet i Accounted, kontrollera det och spara det som verifikation.');
+ }catch(e){st.ok=false;st.msg=errText(e)}
+ st.busy=false;renderAcct();
+}
 async function postVoucher(k){
  const si=+k.slice(1),stage=k[0]==='e'?'earned':'payout',v=lastVs.find(x=>x.stage===stage&&x.si===si),st=acct[k]=acct[k]||{};if(st.busy||st.done||isSample)return;
  const date=st.date||(stage==='earned'?v.date:today());
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){st.ok=false;st.msg='Välj ett datum.';renderAcct();return}
+ if(api)return postVoucherApi(k,v,st,date);
  st.busy=true;st.note='';const u=await withUnderlag(st,v);st.msg='Lägger upp…';renderAcct();
  try{
   const lines=v.lines.map(l=>({account_number:String(l.acc),...(l.d!=null?{debit_amount:l.d/100}:{credit_amount:l.c/100}),line_description:l.txt}));
@@ -645,7 +691,13 @@ $('btnCopy').addEventListener('click',async()=>{
 });
 fillAccList([['3308','Försäljning tjänster till annat EU-land'],['3305','Försäljning tjänster till land utanför EU'],['3041','Försäljning tjänster, 25 % (om moms)'],['1930','Företagskonto'],['1940','Övriga bankkonton'],['2013','Övriga egna uttag'],['2018','Övriga egna insättningar'],['2893','Skuld till aktieägare (AB)'],['1510','Kundfordringar'],['1580','Fordringar för kontokort och kuponger'],['1680','Andra kortfristiga fordringar'],['3960','Valutakursvinster'],['7960','Valutakursförluster']]);
 loadSample();
-(async()=>{try{if(!window.claude||!window.claude.use)return;mcp=await window.claude.use('mcp');if(!mcp)return;$('acctBox').hidden=false;$('leadP').hidden=true;renderAcct();checkAccounts()}catch(e){mcp=null}})();
+(async()=>{
+ const show=lead=>{$('acctBox').hidden=false;$('leadP').hidden=true;if(lead)$('acctLead').textContent=lead;renderAcct();checkAccounts()};
+ try{if(window.claude&&window.claude.use){mcp=await window.claude.use('mcp');if(mcp){show();return}}}catch(e){mcp=null}
+ if(/^https?:$/.test(location.protocol)&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){
+  try{const st=await apiCall('status');if(st&&st.connected){api=st;show(st.mode==='test'?'Accounted är kopplat med en testnyckel. Sidan förhandsgranskar men sparar inget.':'Accounted är kopplat via din API-nyckel. En bankrad förhandsgranskas först och bokförs när du klickar. En verifikation blir ett utkast som du sparar i Accounted. Rapporten följer med som underlag i PDF.')}}catch(e){}
+ }
+})();
 }
 </script>
 </body>

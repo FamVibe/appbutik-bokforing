@@ -38,7 +38,32 @@ eftersom sidan är en enda fil.
 
 ### 2. Lägg upp verifikationen direkt i Accounted
 
-Då körs sidan inne i Claude och använder din egen Accounted-koppling.
+Det finns två sätt: lokalt med en API-nyckel, eller inne i Claude med din Accounted-koppling.
+
+**Lokalt med API-nyckel**
+
+1. Skapa en API-nyckel i Accounted med behörigheterna `reports:read`, `transactions:read`, `transactions:write`,
+   `bookkeeping:write` och `documents:write`. En testnyckel (`gnubok_sk_test_…`) förhandsgranskar bara och sparar
+   inget, och den kan inte ladda upp underlag.
+2. Starta servern med nyckeln:
+   ```
+   # Windows PowerShell
+   $env:ACCOUNTED_API_KEY="gnubok_sk_..."; npm start
+   # macOS och Linux
+   ACCOUNTED_API_KEY=gnubok_sk_... npm start
+   ```
+3. Dra in rapporten och scrolla ner till **Lägg upp i Accounted**.
+   - **Bankrad:** sidan förhandsgranskar bokningen först. Du bokför med ett eget klick, och underlaget kopplas till
+     raden innan den bokförs.
+   - **Verifikation**, till exempel när pengarna kom till privatkontot: den blir ett utkast med underlaget kopplat.
+     Du sparar det i Accounted.
+
+Nyckeln stannar i servern på din dator och skickas aldrig till webbläsaren. Servern släpper bara igenom de anrop
+sidan behöver. Har nyckeln flera företag väljer du ett med `ACCOUNTED_COMPANY_ID`.
+
+**Inne i Claude**
+
+Då körs sidan inne i Claude och använder din egen Accounted-koppling, och allt hamnar som väntande för godkännande.
 
 1. Koppla Accounted till Claude enligt [Accounteds guide](https://www.accounted.se/docs/api/anslut-claude).
 2. Starta en ny chatt i Claude och skriv:
