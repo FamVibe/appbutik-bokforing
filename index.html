@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appbutik till bokföring</title>
+<meta name="claude:search" content="Ett verktyg som läser månadsrapporter från Google Play Console och App Store Connect och gör om dem till bokföring. Man drar in rapportfilen och får nettot per betalande bolag, konteringen, momsrutorna och periodisk sammanställning, och kan lägga upp verifikationen med underlag i Accounted för godkännande eller ge en färdig text till Claude. Ser ut som en tryckt bokföringsblankett i marinblått med numrerade momsrutor och en stämpel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: a bookkeeper's printed form, exact and quiet
+   IDEA a Swedish verifikationsblankett: ruled cells, numbered VAT boxes, a stamp when it waits for approval
+   PICTURE the summary sheet: net figure, buyers on ruled lines, boxes 39 / 40 / 10 as on the VAT return
+   COLOUR white paper, navy print #18223d, pale form tint, red stamp #b8322a
+   TYPE IBM Plex Sans for text and titles, IBM Plex Mono for accounts and amounts
+   LAYOUT navy band with title; report form left, summary sheet right; one column under 760px */
+:root{color-scheme:light dark;--paper:light-dark(#ffffff,#0e1422);--ink:light-dark(#18223d,#e6eaf4);--mut:light-dark(#56617c,#9aa5c1);--rule:light-dark(#c7cfe1,#2c3653);--tint:light-dark(#f2f5fb,#141c2f);--band:light-dark(#18223d,#080c17);--bandink:#f4f6fb;--bandmut:#b7c1da;--stamp:light-dark(#b8322a,#ff8f82)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:600;letter-spacing:-.015em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.2vw,46px)}h2{font-size:clamp(22px,2.3vw,27px);margin-bottom:6px}
+p{margin:0 0 10px}.mut{color:var(--mut)}.small{font-size:14px}
+.mono,.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select{font:inherit;color:inherit}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.mast{background:var(--band);color:var(--bandink)}
+.mast .wrap{display:grid;gap:10px}
+.mast p{color:var(--bandmut);max-width:68ch;margin:0}
+.top{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.form{border:1.5px solid var(--ink);background:var(--paper)}
+.fh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:10px 14px;border-bottom:1.5px solid var(--ink);font-weight:600}
+.fh .mut{font-weight:400;font-size:14px}
+.cell{padding:10px 14px;border-bottom:1px solid var(--rule)}
+.cell:last-child{border-bottom:0}
+.lbl{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.drop{display:block;position:relative;background:var(--tint);border:1px dashed var(--rule);padding:16px 14px;cursor:pointer;transition:border-color .15s}
+.drop.over,.drop:focus-within{border-color:var(--ink)}
+.drop strong{display:block;font-weight:600}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.files{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.files li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--rule)}
+.sample{font-size:13px;color:var(--stamp);margin:8px 0 0}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ink)}
+.seg label{display:flex;align-items:center;justify-content:center;min-height:44px;padding:6px;font-size:15px;cursor:pointer;text-align:center}
+.seg label+label{border-left:1px solid var(--ink)}
+.seg input{position:absolute;opacity:0}
+.seg label:has(input:checked){background:var(--ink);color:var(--paper);font-weight:600}
+.seg label:has(input:focus-visible){outline:2px solid var(--stamp);outline-offset:-4px}
+.accs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:1px solid var(--rule)}
+.accs label{display:grid;gap:0;padding:6px 10px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--rule)}
+.accs label:nth-child(odd){border-right:1px solid var(--rule)}
+.accs label:nth-last-child(-n+1){border-bottom:0}
+.accs input{border:0;padding:2px 0;min-height:30px;background:transparent;font-family:"IBM Plex Mono",monospace;font-size:16px;color:var(--ink)}
+input[type=text],select,input[type=date]{min-height:44px;border:1px solid var(--rule);border-radius:0;background:var(--paper);padding:8px 10px;font-size:16px;width:100%}
+.accs input[type=text]{border:0;min-height:30px;padding:2px 0}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--stamp);outline-offset:2px}
+.btn{min-height:44px;border:1.5px solid var(--ink);background:var(--paper);padding:8px 14px;font-weight:600;cursor:pointer}
+.btn.dark{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.45;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.total{padding:16px 14px 14px;border-bottom:1px solid var(--rule)}
+.big{font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:clamp(40px,6.4vw,68px);line-height:1;letter-spacing:-.03em;margin:4px 0 8px}
+.total .note{font-size:15px;color:var(--mut)}
+.buy{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.buy .who{font-weight:600}.buy .land{font-size:13px;color:var(--mut)}
+.buy .track{grid-column:1/-1;height:6px;background:var(--tint);border:1px solid var(--rule)}
+.buy .fill{height:100%;background:var(--ink)}
+.buy.non .fill{background:var(--mut)}
+.no{display:inline-grid;place-items:center;min-width:2.2em;height:1.9em;border:1.5px solid var(--ink);font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:500;padding:0 4px}
+.rutor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ruta{padding:12px 14px;display:grid;gap:4px}
+.ruta+.ruta{border-left:1px solid var(--rule)}
+.ruta .no{justify-self:start}
+.ruta .t{font-size:13px;color:var(--mut);line-height:1.3}
+.ruta b{font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:22px}
+.empty{padding:26px 14px;color:var(--mut)}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.rutor{grid-template-columns:minmax(0,1fr)}.ruta+.ruta{border-left:0;border-top:1px solid var(--rule)}}
+</style>
+<header class="band mast">
+ <div class="wrap">
+  <h1>Appbutik till bokföring</h1>
+  <p>Gör om månadsrapporten från Google Play eller App Store till en verifikation: nettot per betalande bolag, konteringen, momsrutorna och den periodiska sammanställningen. Rapporten läses i din webbläsare.</p>
+ </div>
+</header>
+<section class="band">
+ <div class="wrap top">
+  <div class="form">
+   <div class="fh"><span>Rapport</span><span class="mut">Google Play eller App Store</span></div>
+   <div class="cell">
+    <label class="drop" id="drop" for="file">
+     <strong>Välj eller släpp rapportfiler</strong>
+     <span class="small mut">Google: intäktsrapport (.csv). Apple: betalningsrapport (.csv) eller finansrapport (.txt).</span>
+     <input id="file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" multiple>
+    </label>
+    <ul class="files" id="files"></ul>
+    <p class="sample" id="sampleNote" hidden>Exempeldata med påhittade siffror visas tills du laddar en egen fil.</p>
+    <div class="btns"><button class="btn" id="btnSample" type="button">Visa exempel</button><button class="btn" id="btnClear" type="button">Rensa</button></div>
+   </div>
+   <fieldset class="cell" style="border:0;margin:0"><legend class="lbl" style="padding:0;float:left;width:100%">Bokföringsmetod</legend>
+    <div class="seg" style="clear:both"><label><input type="radio" name="method" id="mKontant" value="kontant" checked>Kontantmetoden</label><label><input type="radio" name="method" id="mFaktura" value="faktura">Fakturerings­metoden</label></div>
+   </fieldset>
+   <div class="cell"><span class="lbl">Konton</span>
+    <div class="accs">
+     <label>Försäljning EU<input type="text" id="aEu" value="3308" inputmode="numeric"></label>
+     <label>Försäljning utanför EU<input type="text" id="aNon" value="3305" inputmode="numeric"></label>
+     <label>Företagskonto<input type="text" id="aBank" value="1930" inputmode="numeric"></label>
+     <label>Eget uttag (privatkonto)<input type="text" id="aPriv" value="2013" inputmode="numeric"></label>
+     <label>Kundfordran<input type="text" id="aRec" value="1510" inputmode="numeric"></label>
+     <label>Valutakursvinst<input type="text" id="aGain" value="3960" inputmode="numeric"></label>
+     <label>Valutakursförlust<input type="text" id="aLoss" value="7960" inputmode="numeric"></label>
+    </div>
+   </div>
+  </div>
+  <div class="form" id="hero"></div>
+ </div>
+</section>
+
+<style>
+.sec{border-top:1.5px solid var(--ink)}
+.sec .lead{max-width:70ch;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:500;border-bottom:1.5px solid var(--ink)}
+td.r,th.r{text-align:right}
+td+td,th+th{border-left:1px solid var(--rule)}
+tr.sum td{border-top:1.5px solid var(--ink);border-bottom:0;font-weight:600}
+.ver{border:1.5px solid var(--ink);margin-bottom:16px}
+.ver .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));border-bottom:1px solid var(--rule)}
+.ver .meta div{padding:8px 14px}
+.ver .meta div+div{border-left:1px solid var(--rule)}
+.ver .body{padding:12px 14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,40px)}
+.warns{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.warns li{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.warns li::before{content:"Obs";font-weight:600;color:var(--stamp)}
+.inl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:8px}
+.inl>label{font-size:14px}
+.inl input,.inl select{width:auto;flex:1 1 13em}
+textarea{width:100%;min-height:240px;font:14px/1.5 "IBM Plex Mono",ui-monospace,monospace;border:1px solid var(--rule);padding:12px;background:var(--tint);color:var(--ink)}
+.stamp{display:inline-block;margin-top:10px;border:2px solid var(--stamp);color:var(--stamp);padding:5px 12px;font-weight:600;font-size:15px;transform:rotate(-1.5deg);animation:thunk .25s ease-out}
+.st{font-size:14px;margin-top:8px}.st.err{color:var(--stamp)}
+@keyframes thunk{from{transform:rotate(-1.5deg) scale(1.25);opacity:0}to{transform:rotate(-1.5deg) scale(1);opacity:1}}
+.cands{list-style:none;margin:10px 0;padding:0;border-top:1px solid var(--rule)}
+.cands label{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule);padding:8px 4px;min-height:44px;cursor:pointer}
+.cands label:has(input:checked){background:var(--tint)}
+details summary{cursor:pointer;margin-top:12px;font-size:14px}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}}
+</style>
+<main>
+ <section class="band sec" id="secParts"><div class="wrap"><h2>Vem du sålde till</h2><p class="mut lead">Appbutiken räknas som säljare mot konsumenten. Du säljer en tjänst till plattformsbolaget, och det bolaget avgör momsrutan.</p><div id="parts"></div></div></section>
+ <section class="band sec" id="secVer"><div class="wrap"><h2>Kontering</h2><p class="mut lead" id="verLead"></p><div id="vers"></div></div></section>
+ <section class="band sec" id="secVat"><div class="wrap grid2"><div><h2>Momsdeklaration</h2><div id="vat"></div></div><div><h2>Periodisk sammanställning</h2><div id="ps"></div></div></div></section>
+ <section class="band sec" id="secClaude"><div class="wrap"><h2>Lägg upp i Accounted</h2>
+  <div id="acctBox" hidden><p class="mut lead">Accounted är kopplat. Rapporten följer med som underlag i PDF, och allt hamnar som väntande tills du godkänner i Accounted.</p><div id="acct"></div><p class="mut small">Eller kopiera texten och klistra in den hos Claude:</p></div>
+  <p class="mut lead" id="leadP">Kopiera texten och klistra in den hos Claude med Accounted kopplat. Claude lägger upp verifikationen för ditt godkännande. Inget bokförs automatiskt.</p>
+  <textarea id="out" readonly aria-label="Text till Claude"></textarea><div class="btns"><button class="btn dark" id="btnCopy" type="button">Kopiera</button><span id="copied" class="small mut" role="status"></span></div>
+ </div></section>
+ <section class="band sec" id="secWarn"><div class="wrap"><h2>Att kontrollera</h2><ul class="warns" id="warns"></ul></div></section>
+ <section class="band sec" id="secDetail"><div class="wrap"><h2>Rapporten i detalj</h2><div id="detail"></div></div></section>
+</main>
+<footer class="band mast"><div class="wrap small">
+ <p>Bygger på instruktionen app-utvecklare-appbutiker: appbutiken är säljare mot konsumenten enligt artikel 9a i genomförandeförordning (EU) 282/2011, och du säljer en tjänst till plattformsbolaget (ruta 39 inom EU, ruta 40 utanför). Nettot efter plattformens avgift är din försäljning. Ett hjälpmedel, inte skatterådgivning: stäm av mot banken och Skatteverkets regler.</p>
+ <p>Google Commerce Ltd, momsnummer IE9825613N enligt Googles sida "About Google Play". Apple-bolag per valuta enligt App Store Connect Help, "Apple legal entities". Källkod: github.com/FamVibe/appbutik-bokforing (MIT).</p>
+</div></footer>
+
+<script id="core">
+{
+const EEA=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR EL HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB'.split(' '));
+const ENT={
+ GCL:{name:'Google Commerce Ltd',land:'Irland',eu:true,vat:'IE9825613N'},
+ GDEV:{name:'Konsumenter utanför EES (du är säljare)',land:'utanför EU',eu:false},
+ ADI:{name:'Apple Distribution International Ltd',land:'Irland',eu:true,vat:''},
+ AINC:{name:'Apple Inc.',land:'USA',eu:false},
+ ACAN:{name:'Apple Canada, Inc.',land:'Kanada',eu:false},
+ APTY:{name:'Apple Pty Ltd.',land:'Australien',eu:false},
+ AKK:{name:'iTunes KK',land:'Japan',eu:false},
+ APTE:{name:'Apple Services Pte. Ltd.',land:'Singapore',eu:false},
+ ALAT:{name:'Apple Services LATAM LLC',land:'USA (Latinamerika)',eu:false}
+};
+const APPLE_CUR={AUD:'APTY',NZD:'APTY',CAD:'ACAN',JPY:'AKK',KRW:'APTE',BRL:'ALAT',CLP:'ALAT',COP:'ALAT',MXN:'ALAT',PEN:'ALAT'};
+const MON={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
+const MEN={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
+const MSV=['januari','februari','mars','april','maj','juni','juli','augusti','september','oktober','november','december'];
+
+function decode(buf){
+ const b=new Uint8Array(buf);let enc='utf-8',off=0;
+ if(b[0]===0x50&&b[1]===0x4B)throw new Error('Filen är en zip-fil. Packa upp den först och välj CSV-filen.');
+ if(b[0]===0xFF&&b[1]===0xFE){enc='utf-16le';off=2}
+ else if(b[0]===0xFE&&b[1]===0xFF){enc='utf-16be';off=2}
+ else if(b[0]===0xEF&&b[1]===0xBB&&b[2]===0xBF){off=3}
+ else{let z=0;for(let i=1;i<Math.min(b.length,400);i+=2)if(b[i]===0)z++;if(z>40)enc='utf-16le'}
+ return new TextDecoder(enc).decode(b.subarray(off));
+}
+function parseTable(text){
+ const first=text.split(/\r?\n/,1)[0];
+ const d=first.split('\t').length>first.split(',').length?'\t':',';
+ const rows=[];let row=[],cell='',q=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}
+  else if(c==='"'&&cell==='')q=true;
+  else if(c===d){row.push(cell);cell=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}
+  else cell+=c;
+ }
+ if(cell!==''||row.length){row.push(cell);rows.push(row)}
+ return rows.filter(r=>r.some(x=>x.trim()!==''));
+}
+function cents(s){
+ s=String(s??'').trim().replace(/[\s ]/g,'');if(!s)return 0;
+ if(s.includes(',')&&s.includes('.'))s=s.replace(/,/g,'');
+ else if(s.includes(','))s=/,\d{1,2}$/.test(s)?s.replace(',','.'):s.replace(/,/g,'');
+ const x=parseFloat(s);return isFinite(x)?Math.round(x*100):0;
+}
+function add(m,k,v){m[k]=(m[k]||0)+v}
+function monthFrom(name,dates){
+ const f=/(20\d\d)(0[1-9]|1[0-2])/.exec(name||'');if(f)return f[1]+'-'+f[2];
+ const c={};for(const d of dates)if(d)add(c,d,1);
+ return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||'';
+}
+function googleDate(s){const m=/([A-Za-z]{3})\w*\s+(\d{1,2}),\s*(\d{4})/.exec(s||'');return m&&MON[m[1]]?m[3]+'-'+String(MON[m[1]]).padStart(2,'0'):''}
+function appleDate(s){const m=/(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s||'');return m?m[3]+'-'+m[1].padStart(2,'0'):''}
+
+function analyze(name,text){
+ const rows=parseTable(text);
+ const hi=rows.findIndex(r=>r.includes('Transaction Type')||r.includes('Extended Partner Share')||r.some(x=>x.trim()==='Country or Region (Currency)'));
+ if(hi<0)throw new Error('Känner inte igen filen. Välj Googles intäktsrapport (CSV) eller Apples betalnings- eller finansrapport.');
+ const h=rows[hi].map(x=>x.trim()),ix=n=>h.indexOf(n);
+ if(h.includes('Country or Region (Currency)'))return applePay(name,h,ix,rows.slice(hi+1),rows.slice(0,hi));
+ return h.includes('Transaction Type')?google(name,h,ix,rows.slice(hi+1)):apple(name,h,ix,rows.slice(hi+1));
+}
+function google(name,h,ix,rows){
+ const need=['Transaction Type','Amount (Merchant Currency)','Merchant Currency','Buyer Country'];
+ const miss=need.filter(n=>ix(n)<0);if(miss.length)throw new Error('Kolumner saknas i Google-rapporten: '+miss.join(', '));
+ const iT=ix('Transaction Type'),iA=ix('Amount (Merchant Currency)'),iC=ix('Merchant Currency'),iB=ix('Buyer Country'),iP=ix('Product Title'),iD=ix('Transaction Date');
+ const byType={},byCountry={},byProduct={},curs=new Set(),dates=[],lines=[];let net=0,n=0;
+ for(const r of rows){
+  if(r.length<h.length-2)continue;
+  const t=(r[iT]||'').trim(),a=cents(r[iA]),cc=(r[iB]||'').trim().toUpperCase()||'??';
+  const p=(iP>=0?r[iP]:'').trim().replace(/\s*\(.*\)$/,'')||'Okänd produkt';
+  lines.push([(iD>=0?r[iD]:'').trim(),t,p,cc,a]);
+  net+=a;add(byType,t||'Okänd',a);add(byCountry,cc,a);add(byProduct,p,a);
+  if(r[iC])curs.add(r[iC].trim());if(iD>=0)dates.push(googleDate(r[iD]));if(t==='Charge')n++;
+ }
+ const cur=[...curs][0]||'SEK';
+ const nonEEA=Object.entries(byCountry).filter(([c])=>!EEA.has(c));
+ return {kind:'google',lines,file:name,month:monthFrom(name,dates),cur,multiCur:curs.size>1,net,charges:n,byType,byCountry,byProduct,nonEEA};
+}
+function apple(name,h,ix,rows){
+ const need=['Extended Partner Share','Partner Share Currency'];
+ const miss=need.filter(n=>ix(n)<0);if(miss.length)throw new Error('Kolumner saknas i Apple-rapporten: '+miss.join(', '));
+ const iE=ix('Extended Partner Share'),iC=ix('Partner Share Currency'),iK=ix('Country Of Sale'),iT=ix('Title'),iS=ix('Start Date'),iQ=ix('Quantity');
+ const groups={},byProduct={},byCountry={},dates=[],lines=[];let units=0;
+ for(const r of rows){
+  if(/^Total_/i.test(r[0]||''))break;
+  if(r.length<h.length-2)continue;
+  const cur=(r[iC]||'').trim().toUpperCase(),a=cents(r[iE]),cc=(iK>=0?r[iK]:'').trim().toUpperCase();
+  if(!cur)continue;
+  const key=cur==='USD'?(cc==='US'?'USD-US':'USD-X'):cur;
+  lines.push([(iS>=0?r[iS]:'').trim(),((iT>=0?r[iT]:'')||'').trim(),cc,(iQ>=0?r[iQ]:'').trim(),cur,a]);
+  const g=groups[key]||(groups[key]={key,cur,local:0,countries:new Set()});
+  g.local+=a;if(cc)g.countries.add(cc);
+  add(byProduct,((iT>=0?r[iT]:'')||'Okänd produkt').trim()+' ('+cur+')',a);
+  if(cc)add(byCountry,cc+' ('+cur+')',a);
+  if(iS>=0)dates.push(appleDate(r[iS]));if(iQ>=0)units+=parseInt(r[iQ],10)||0;
+ }
+ const gl=Object.values(groups).map(g=>({...g,countries:[...g.countries].sort(),ent:g.key==='USD-US'?'AINC':g.key==='USD-X'?'':(APPLE_CUR[g.cur]||'ADI')}));
+ return {kind:'apple',lines,file:name,month:monthFrom(name,dates),groups:gl,byProduct,byCountry,units};
+}
+
+/* Apple's Payments and Financial Reports summary: one row per region, proceeds already in the bank currency */
+function applePay(name,h,ix,rows,head){
+ const iR=ix('Country or Region (Currency)'),iU=ix('Units Sold'),iE=ix('Earned'),iW=ix('Withholding Tax'),iI=ix('Input Tax'),iO=ix('Total Owed'),iP=ix('Proceeds'),iB=ix('Bank Account Currency');
+ if(iP<0||iO<0)throw new Error('Kolumner saknas i Apples betalningsrapport: Total Owed eller Proceeds');
+ let month='';const t=/\(([A-Za-z]+),\s*(\d{4})\)/.exec(head.map(r=>r.join(' ')).join(' '));
+ if(t&&MEN[t[1].toLowerCase()])month=t[2]+'-'+String(MEN[t[1].toLowerCase()]).padStart(2,'0');
+ const groups=[],byProduct={},byCountry={},lines=[];let units=0,wh=0,inTax=0;
+ for(const r of rows){
+  const reg=(r[iR]||'').trim(),m=/^(.*)\(([A-Z]{3})\)\s*$/.exec(reg);if(!m)continue;
+  const region=m[1].trim(),cur=m[2],bank=(iB>=0?r[iB]:'').trim().toUpperCase()||'SEK';
+  const local=cents(r[iO]),proc=cents(r[iP]);
+  lines.push([region,cur,(iU>=0?r[iU]:'').trim(),local,bank,proc]);
+  let ent=APPLE_CUR[cur]||'ADI';
+  if(cur==='USD')ent=/latin/i.test(region)?'ALAT':/(south asia|pacific)/i.test(region)?'APTE':/(americas|united states)/i.test(region)?'AINC':/rest of (the )?world/i.test(region)?'ADI':'';
+  groups.push({key:cur+'-'+region,cur,region,local,countries:[region],ent,sek:bank==='SEK'?proc:null,bankCur:bank});
+  add(byProduct,region+' ('+cur+')',local);add(byCountry,region+' ('+cur+')',local);
+  units+=parseInt(r[iU],10)||0;wh+=cents(iW>=0?r[iW]:0);inTax+=cents(iI>=0?r[iI]:0);
+ }
+ if(!groups.length)throw new Error('Hittade inga regionrader i Apples betalningsrapport.');
+ return {kind:'apple',sub:'pay',lines,file:name,month,groups,byProduct,byCountry,units,withholding:wh,inputTax:inTax};
+}
+
+/* Turns analysed sources plus the person's choices into parts (one per buyer) */
+function parts(sources,opt){
+ const out=[];
+ sources.forEach((s,si)=>{
+  if(s.kind==='google'){
+   const non=s.nonEEA.reduce((t,[,v])=>t+v,0),dev=!!(opt.devMoR&&opt.devMoR[si]);
+   const shares=dev&&non?[['GCL',s.net-non],['GDEV',non]]:[['GCL',s.net]];
+   const sek=s.cur==='SEK'?s.net:(opt.sek&&opt.sek[si+':G']!=null?opt.sek[si+':G']:null);
+   for(const [e,loc] of shares)out.push({src:si,key:'G',ent:e,cur:s.cur,local:loc,sek:sek==null?null:(s.net?Math.round(sek*loc/s.net):0)});
+  }else for(const g of s.groups){
+   const e=(opt.ent&&opt.ent[si+':'+g.key])||g.ent;
+   const sek=opt.sek&&opt.sek[si+':'+g.key]!=null?opt.sek[si+':'+g.key]:g.sek!=null?g.sek:g.cur==='SEK'?g.local:null;
+   out.push({src:si,key:g.key,ent:e,cur:g.cur,local:g.local,sek,countries:g.countries});
+  }
+ });
+ return out;
+}
+function totals(ps){
+ const t={eu:0,non:0,missing:0,unknown:0};
+ for(const p of ps){if(p.sek==null){t.missing++;continue}if(!p.ent){t.unknown++;continue}if(ENT[p.ent].eu)t.eu+=p.sek;else t.non+=p.sek}
+ t.all=t.eu+t.non;return t;
+}
+function monthName(m){if(!m)return 'rapportmånaden';const [y,mm]=m.split('-');return MSV[+mm-1]+' '+y}
+function lastDay(m){if(!m)return 'sista dagen i rapportmånaden';const [y,mm]=m.split('-').map(Number);const d=new Date(y,mm,0).getDate();return y+'-'+String(mm).padStart(2,'0')+'-'+d}
+/* Vouchers: one per source file */
+function vouchers(sources,ps,opt){
+ const a=opt.acc,vs=[];
+ sources.forEach((s,si)=>{
+  const mine=ps.filter(p=>p.src===si);
+  if(mine.some(p=>p.sek==null||!p.ent))return;
+  const eu=mine.filter(p=>ENT[p.ent].eu).reduce((t,p)=>t+p.sek,0),non=mine.filter(p=>!ENT[p.ent].eu).reduce((t,p)=>t+p.sek,0),tot=eu+non;
+  const plat=s.kind==='google'?'Google Play':'App Store';
+  const bank=opt.bank&&opt.bank[si]!=null?opt.bank[si]:tot;
+  const priv=opt.dest&&opt.dest[si]==='private',bAcc=priv?a.priv:a.bank,bTxt=priv?'Mottaget på privatkonto (eget uttag)':'Företagskonto';
+  const cr=[];if(eu)cr.push({acc:a.eu,txt:'Försäljning tjänster till annat EU-land',c:eu});if(non)cr.push({acc:a.non,txt:'Försäljning tjänster utanför EU',c:non});
+  const neg=l=>l.c<0?{acc:l.acc,txt:l.txt,d:-l.c}:l;
+  if(opt.method==='kontant'){
+   vs.push({si,stage:'payout',plat,eu,non,tot,month:s.month,title:plat+'-utbetalning '+monthName(s.month),date:'Utbetalningsdagen',src:s.file,lines:[{acc:bAcc,txt:bTxt,d:bank},...cr.map(neg),...fx(bank-tot,a)]});
+  }else{
+   vs.push({si,stage:'earned',plat,eu,non,tot,month:s.month,title:plat+' '+monthName(s.month)+', intjänat',date:lastDay(s.month),src:s.file,lines:[{acc:a.rec,txt:'Kundfordran '+plat,d:tot},...cr.map(neg)]});
+   vs.push({si,stage:'payout',plat,eu,non,tot,month:s.month,title:plat+'-utbetalning för '+monthName(s.month),date:'Utbetalningsdagen',src:s.file,lines:[{acc:bAcc,txt:bTxt,d:bank},{acc:a.rec,txt:'Kundfordran '+plat,c:tot},...fx(bank-tot,a)]});
+  }
+ });
+ return vs;
+}
+function fx(diff,a){if(!diff)return [];return diff>0?[{acc:a.gain,txt:'Valutakursvinst',c:diff}]:[{acc:a.loss,txt:'Valutakursförlust',d:-diff}]}
+function kr(c){return (c<0?'−':'')+new Intl.NumberFormat('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Math.abs(c)/100).replace(/ /g,' ')+' kr'}
+function whole(c){return Math.round(c/100)}
+
+window.ABK={decode,parseTable,cents,analyze,parts,totals,vouchers,kr,whole,monthName,lastDay,ENT,EEA};
+}
+</script>
+
+<script>
+{
+const A=window.ABK,$=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SAMPLE_G='Description,Transaction Date,Transaction Time,Tax Type,Transaction Type,Refund Type,Product Title,Package ID,Product Type,Sku Id,Hardware,Buyer Country,Buyer State,Buyer Postal Code,Buyer Currency,Amount (Buyer Currency),Currency Conversion Rate,Merchant Currency,Amount (Merchant Currency)\n'+
+ [['Nov 3, 2026','Charge','SE',79.20],['Nov 3, 2026','Google fee','SE',-11.88],['Nov 9, 2026','Charge','NO',81.40],['Nov 9, 2026','Google fee','NO',-12.21],['Nov 14, 2026','Charge','DE',84.50],['Nov 14, 2026','Google fee','DE',-12.68],['Nov 18, 2026','Charge','US',95.10],['Nov 18, 2026','Google fee','US',-14.27],['Nov 21, 2026','Charge','SE',719.20],['Nov 21, 2026','Google fee','SE',-107.88],['Nov 27, 2026','Charge refund','SE',-79.20],['Nov 27, 2026','Google fee refund','SE',11.88]]
+ .map((r,i)=>`EX.${1000+i},"${r[0]}",12:00:00 PM PST,,${r[1]},,Exempelappen Plus (Exempelappen),se.exempel.app,Subscription,plus,,${r[2]},,,SEK,${r[3].toFixed(2)},1.000000,SEK,${r[3].toFixed(2)}`).join('\n');
+const SAMPLE_A='Start Date\tEnd Date\tUPC\tISRC/ISBN\tVendor Identifier\tQuantity\tPartner Share\tExtended Partner Share\tPartner Share Currency\tSales or Return\tApple Identifier\tArtist/Show/Developer/Author\tTitle\tLabel/Studio/Network/Developer/Publisher\tGrid\tProduct Type Identifier\tISAN/Other Identifier\tCountry Of Sale\tPre-order Flag\tPromo Code\tCustomer Price\tCustomer Currency\n'+
+ [[3,'52.80','158.40','SEK','S','SE','79.00','SEK'],[2,'4.26','8.52','EUR','S','DE','6.99','EUR'],[1,'4.26','4.26','EUR','S','FR','6.99','EUR'],[2,'4.20','8.40','USD','S','US','5.99','USD']]
+ .map(r=>`10/01/2026\t10/31/2026\t\t\tplus_m\t${r[0]}\t${r[1]}\t${r[2]}\t${r[3]}\t${r[4]}\t1234567890\tExempelbolaget\tExempelappen Plus\t\t\tIA1\t\t${r[5]}\t\t\t${r[6]}\t${r[7]}`).join('\n')+'\nTotal_Rows\t4\nTotal_Amount\t179.58\nTotal_Units\t8';
+
+let sources=[],isSample=false,lastVs=[],acct={},mcp=null,haveAcc=null;
+const opt={method:'kontant',acc:{},devMoR:{},sek:{},ent:{},bank:{},dest:{},adiVat:''};
+const fresh=()=>{Object.assign(opt,{devMoR:{},sek:{},ent:{},bank:{},dest:{}});acct={}};
+
+function readAcc(){opt.acc={priv:$('aPriv').value.trim()||'2013',eu:$('aEu').value.trim()||'3308',non:$('aNon').value.trim()||'3305',bank:$('aBank').value.trim()||'1930',rec:$('aRec').value.trim()||'1510',gain:$('aGain').value.trim()||'3960',loss:$('aLoss').value.trim()||'7960'}}
+function loadSample(){
+ sources=[A.analyze('Exempel Google Play november 2026.csv',SAMPLE_G),A.analyze('Exempel App Store oktober 2026.txt',SAMPLE_A)];
+ isSample=true;fresh();opt.sek={'1:EUR':24112,'1:USD-US':8770};render();
+}
+async function addFiles(list){
+ const errs=[];
+ if(isSample){sources=[];isSample=false;fresh()}
+ for(const f of list){try{sources.push(A.analyze(f.name,A.decode(await f.arrayBuffer())))}catch(e){errs.push(f.name+': '+e.message)}}
+ render(errs);
+}
+const parseKr=v=>{v=String(v).trim();return v?A.cents(v):null};
+const kr2=c=>(c/100).toFixed(2).replace('.',',');
+const destSel=(si,id)=>`<select ${id?`id="${id}" `:''}data-dest="${si}" aria-label="Pengarna kom till"><option value="bank"${opt.dest[si]!=='private'?' selected':''}>Företagskontot (${esc(opt.acc.bank)})</option><option value="private"${opt.dest[si]==='private'?' selected':''}>Mitt privatkonto, eget uttag (${esc(opt.acc.priv)})</option></select>`;
+
+function render(errs=[]){
+ readAcc();
+ $('sampleNote').hidden=!isSample;
+ $('files').innerHTML=sources.map(s=>`<li><span>${esc(s.file)}</span><span class="mut">${s.kind==='google'?'Google Play':'App Store'}</span></li>`).join('')+errs.map(e=>`<li style="color:var(--stamp)">${esc(e)}</li>`).join('');
+ if(!sources.length){
+  $('hero').innerHTML='<div class="fh"><span>Sammanställning</span></div><div class="empty">Ingen rapport inläst. Välj en fil eller klicka på Visa exempel.</div>';
+  for(const id of ['parts','vers','vat','ps','detail','acct'])$(id).innerHTML='';
+  $('out').value='';$('warns').innerHTML='';$('verLead').textContent='';return;
+ }
+ const ps=A.parts(sources,opt),t=A.totals(ps),max=Math.max(1,...ps.map(p=>Math.abs(p.sek||0)));
+ const months=[...new Set(sources.map(s=>A.monthName(s.month)))].join(' och ');
+ $('hero').innerHTML=`<div class="fh"><span>Sammanställning</span><span class="mut">${esc(months)}</span></div>
+ <div class="total"><span class="lbl">Försäljning att bokföra, netto</span><div class="big">${t.missing||t.unknown?'Ofullständigt':esc(A.kr(t.all))}</div><div class="note">${t.missing?esc(t.missing+' belopp saknar värde i SEK. Fyll i dem under Vem du sålde till.'):t.unknown?'Välj betalande Apple-bolag under Vem du sålde till.':'Efter plattformens avgift. Ingen svensk moms.'}</div></div>
+ ${ps.map(p=>{const e=A.ENT[p.ent]||{name:'Välj bolag',land:'',eu:false},w=p.sek==null?0:Math.abs(p.sek)/max*100;return `<div class="buy ${e.eu?'':'non'}"><div><div class="who">${esc(e.name)}</div><div class="land">${esc(e.land)}</div></div><span class="num">${p.sek==null?'–':esc(A.kr(p.sek))}</span><span class="no" title="Ruta">${p.ent?(e.eu?'39':'40'):'?'}</span><div class="track"><div class="fill" style="width:${w.toFixed(1)}%"></div></div></div>`}).join('')}
+ <div class="rutor"><div class="ruta"><span class="no">39</span><span class="t">Tjänster till företag i annat EU-land</span><b>${A.whole(t.eu)}</b></div><div class="ruta"><span class="no">40</span><span class="t">Övriga tjänster omsatta utomlands</span><b>${A.whole(t.non)}</b></div><div class="ruta"><span class="no">10</span><span class="t">Utgående moms 25 %</span><b>0</b></div></div>`;
+
+ $('parts').innerHTML=`<div class="scroll"><table><thead><tr><th>Köpare</th><th>Rapport</th><th class="r">Rapportens belopp</th><th class="r">I SEK</th><th>Konto</th><th>Ruta</th></tr></thead><tbody>${ps.map(p=>{const e=A.ENT[p.ent];const s=sources[p.src];
+  const entCell=s.kind==='apple'?`<select data-ent="${p.src}:${esc(p.key)}" aria-label="Betalande Apple-bolag"><option value="">Välj bolag</option>${['ADI','AINC','ACAN','APTY','AKK','APTE','ALAT'].map(k=>`<option value="${k}"${k===p.ent?' selected':''}>${esc(A.ENT[k].name)}</option>`).join('')}</select>`:esc(e.name);
+  const sekCell=p.cur==='SEK'||p.ent==='GDEV'?`<span class="num">${esc(A.kr(p.sek||0))}</span>`:`<input type="text" inputmode="decimal" data-sek="${p.src}:${esc(p.key)}" value="${p.sek==null?'':kr2(p.sek)}" placeholder="Belopp i SEK" aria-label="Belopp i SEK">`;
+  return `<tr><td>${entCell}${e?`<div class="small mut">${esc(e.land)}</div>`:''}</td><td class="small">${esc(s.file)}</td><td class="r num">${esc((p.local/100).toFixed(2))} ${esc(p.cur)}</td><td class="r">${sekCell}</td><td class="num">${e?esc(e.eu?opt.acc.eu:opt.acc.non):'–'}</td><td>${e?`<span class="no">${e.eu?'39':'40'}</span>`:'–'}</td></tr>`}).join('')}</tbody></table></div>
+ ${sources.map((s,si)=>`<div class="inl"><label for="dest${si}">Pengarna från ${esc(s.kind==='google'?'Google':'Apple')} (${esc(s.file)}) kom till</label>${destSel(si,'dest'+si)}</div>`).join('')}
+ ${sources.map((s,si)=>`<div class="inl"><label for="bank${si}">Belopp på banken från ${esc(s.kind==='google'?'Google':'Apple')}, för avstämning</label><input type="text" id="bank${si}" data-bank="${si}" inputmode="decimal" placeholder="Belopp i SEK" value="${opt.bank[si]!=null?kr2(opt.bank[si]):''}"></div>`).join('')}
+ ${sources.some(s=>s.kind==='apple')?`<div class="inl"><label for="adiVat">Momsnummer för Apple Distribution International, från Apples underlag</label><input type="text" id="adiVat" value="${esc(opt.adiVat)}" placeholder="IE…"></div>`:''}`;
+
+ const vs=A.vouchers(sources,ps,opt);lastVs=vs;
+ $('verLead').textContent=opt.method==='kontant'?'Kontantmetoden: bokförs när pengarna kommer. Vid årets slut bokas intjänat men inte utbetalt upp som fordran.':'Faktureringsmetoden: intäkten bokas sista dagen i rapportmånaden och fordran stängs när pengarna kommer.';
+ $('vers').innerHTML=vs.length?vs.map(v=>{const d=v.lines.reduce((a,l)=>a+(l.d||0),0);return `<div class="ver"><div class="fh"><span>${esc(v.title)}</span><span class="mut">Verifikation</span></div><div class="meta"><div><span class="lbl">Datum</span>${esc(v.date)}</div><div><span class="lbl">Underlag</span>${esc(v.src)}</div></div><div class="scroll"><table><thead><tr><th>Konto</th><th>Benämning</th><th class="r">Debet</th><th class="r">Kredit</th></tr></thead><tbody>${v.lines.map(l=>`<tr><td class="num">${esc(l.acc)}</td><td>${esc(l.txt)}</td><td class="r num">${l.d!=null?esc(kr2(l.d)):''}</td><td class="r num">${l.c!=null?esc(kr2(l.c)):''}</td></tr>`).join('')}<tr class="sum"><td></td><td>Summa</td><td class="r num">${esc(kr2(d))}</td><td class="r num">${esc(kr2(d))}</td></tr></tbody></table></div></div>`}).join(''):'<div class="empty">Fyll i belopp i SEK och välj bolag, så visas konteringen.</div>';
+
+ $('vat').innerHTML=`<table><tbody><tr><td><span class="no">39</span></td><td>Försäljning av tjänster till näringsidkare i annat EU-land</td><td class="r num"><strong>${A.whole(t.eu)} kr</strong></td></tr><tr><td><span class="no">40</span></td><td>Övrig försäljning av tjänster omsatta utom landet</td><td class="r num"><strong>${A.whole(t.non)} kr</strong></td></tr><tr><td><span class="no">10</span></td><td>Utgående moms 25 %</td><td class="r num">0 kr</td></tr></tbody></table><p class="small mut" style="margin-top:10px">Momsen mot konsumenterna tar plattformen ut och betalar. Ingen OSS-registrering behövs för den här försäljningen.</p>`;
+ const psRows=[],g=ps.filter(p=>p.ent==='GCL'&&p.sek!=null).reduce((a,p)=>a+p.sek,0),ad=ps.filter(p=>p.ent==='ADI'&&p.sek!=null).reduce((a,p)=>a+p.sek,0);
+ if(g)psRows.push(['Google Commerce Ltd','IE9825613N',g]);if(ad)psRows.push(['Apple Distribution International Ltd',opt.adiVat||'Saknas, se underlaget',ad]);
+ $('ps').innerHTML=psRows.length?`<table><thead><tr><th>Köpare</th><th>Momsnummer</th><th class="r">Tjänster</th></tr></thead><tbody>${psRows.map(r=>`<tr><td>${esc(r[0])}</td><td class="num">${esc(r[1])}</td><td class="r num">${A.whole(r[2])} kr</td></tr>`).join('')}</tbody></table><p class="small mut" style="margin-top:10px">Lämnas senast den 25:e i månaden efter perioden. Kontrollera momsnumret i VIES och spara kontrollen.</p>`:'<p class="mut">Ingen försäljning till EU-bolag.</p>';
+
+ $('detail').innerHTML=sources.map(s=>{
+  const rows=s.kind==='google'?Object.entries(s.byType).map(([k,v])=>[({'Charge':'Försäljning','Google fee':'Googles avgift','Charge refund':'Återbetalning','Google fee refund':'Återbetald avgift','Tax':'Skatt'})[k]||k,v]):Object.entries(s.byProduct);
+  const fee=s.kind==='google'?(s.byType['Google fee']||0)+(s.byType['Google fee refund']||0):0,gross=s.kind==='google'?(s.byType['Charge']||0)+(s.byType['Charge refund']||0):0;
+  const total=s.kind==='google'?s.net:s.groups.reduce((a,x)=>a+x.local,0);
+  return `<div class="ver"><div class="fh"><span>${esc(s.file)}</span><span class="mut">${s.kind==='google'?esc(s.charges+' köp'+(gross?', avgift '+Math.round(-fee*1000/gross)/10+' %':'')):esc(s.units+' enheter')}</span></div><div class="scroll"><table><thead><tr><th>${s.kind==='google'?'Typ':'Produkt eller region'}</th><th class="r">Belopp</th></tr></thead><tbody>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r num">${esc(kr2(v))}</td></tr>`).join('')}<tr class="sum"><td>${s.kind==='google'?'Netto':'Summa'}</td><td class="r num">${esc(kr2(total))}</td></tr></tbody></table></div></div>`}).join('')+'<p class="small mut">Plattformens avgift bokförs inte som ett inköp. Den ingår redan i nettot, som är din försäljning till plattformsbolaget.</p>';
+
+ const w=[];
+ sources.forEach((s,si)=>{
+  if(s.kind==='google'){
+   w.push('Banken visar ofta <strong>Google Payment Ireland Ltd</strong> som avsändare. Det är bara betalningsförmedlaren. Köparen, och den som ska stå i den periodiska sammanställningen, är Google Commerce Ltd.');
+   if(s.nonEEA.length)w.push(`${esc(s.file)} har försäljning utanför EES (${esc(s.nonEEA.map(([c,v])=>c+' '+A.kr(v)).join(', '))}). Google är säljare i de flesta länder, och då räknas det som försäljning till Google Commerce Ltd. Är du själv säljare (merchant of record) där?<div class="inl"><label><input type="checkbox" data-dev="${si}"${opt.devMoR[si]?' checked':''}> Ja, flytta dem till ruta 40</label></div>`);
+   if(s.byType['Tax'])w.push(`${esc(s.file)} innehåller skatterader (${esc(A.kr(s.byType['Tax']))}). Kontrollera vilken skatt det är innan du bokför.`);
+   if(s.multiCur)w.push(`${esc(s.file)} har flera utbetalningsvalutor. Kontrollera beloppen mot utbetalningen.`);
+  }else if(s.sub==='pay'){
+   w.push(`${esc(s.file)} är Apples betalningssammanställning, och beloppen i SEK är Apples egna (Proceeds). Står det "Estimated Proceeds" är månaden inte utbetald än.`);
+   if(s.withholding)w.push(`Apple har hållit inne källskatt (${esc(A.kr(s.withholding))} i lokal valuta). Bokför den separat och kontrollera om den kan avräknas i deklarationen.`);
+   if(s.inputTax)w.push(`Rapporten har belopp i Input Tax (${esc(A.kr(s.inputTax))}). Kontrollera vad det avser.`);
+  }else{
+   if(s.groups.some(g=>g.key==='USD-X'))w.push(`${esc(s.file)} har USD-försäljning utanför USA. Apple betalar USD från olika bolag beroende på region. Välj rätt bolag enligt Apples betalningssida.`);
+   if(s.groups.some(g=>g.cur!=='SEK'))w.push('Rapporten är i lokal valuta. Fyll i SEK-beloppen från Apples betalningssida (Payments and Financial Reports).');
+  }
+ });
+ w.push('Om plattformen inte ger dig en självfaktura: gör en egen månadsfaktura till köparen, utan moms, med texten "Omvänd betalningsskyldighet / Reverse charge".');
+ if(opt.method==='kontant')w.push('Vid kontantmetoden kan Skatteverket kräva att ruta 39 och den periodiska sammanställningen avser månaden då försäljningen skedde och inte utbetalningsmånaden. Kontrollera innan du deklarerar.');
+ $('warns').innerHTML=w.map(x=>`<li><div>${x}</div></li>`).join('');
+
+ $('out').value=claudeText(ps,t,vs,psRows);
+ renderAcct();
+}
+function claudeText(ps,t,vs,psRows){
+ const L=['Använd instruktionen app-utvecklare-appbutiker. Lägg upp följande i Accounted för mitt godkännande. Bokför inget innan jag har sagt ja, och fråga om ett konto saknas i kontoplanen.',''];
+ if(t.missing||t.unknown)L.unshift('OBS: belopp i SEK eller betalande bolag saknas fortfarande.','');
+ for(const v of vs){L.push(v.title+' ('+v.date+'), underlag: '+v.src);for(const l of v.lines)L.push('  '+l.acc+' '+l.txt+': '+(l.d!=null?'debet '+A.kr(l.d):'kredit '+A.kr(l.c)));L.push('')}
+ L.push('Momsdeklaration: ruta 39 '+A.whole(t.eu)+' kr, ruta 40 '+A.whole(t.non)+' kr, ingen utgående moms.');
+ for(const r of psRows)L.push('Periodisk sammanställning: '+r[0]+' '+r[1]+', '+A.whole(r[2])+' kr.');
+ L.push('','Bifoga rapportfilen som underlag. Matcha mot bankraden när utbetalningen har kommit.');
+ return L.join('\n');
+}
+
+/* Accounted, through the viewer's own connector */
+const SRV='Accounted';
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uuid=()=>{try{return crypto.randomUUID()}catch(e){return 'x'+Date.now()+Math.random().toString(16).slice(2)}};
+function errText(e){
+ const c=e&&e.code,m=String(e&&e.message||'');
+ return ({needs_reauth:'Kopplingen till Accounted har gått ut. Anslut Accounted igen under Inställningar → Kopplingar på claude.ai.',
+  server_not_connected:'Accounted är inte kopplat. Lägg till Accounted under Inställningar → Kopplingar på claude.ai.',
+  selection_required:'Du har flera Accounted-kopplingar. Välj en i rutan som Claude visar och försök igen.',
+  not_in_manifest:'Sidan har inte fått använda Accounted. Tillåt kopplingen när Claude frågar och försök igen.',
+  approval_required:'Anropet behöver ditt godkännande. Klicka igen och välj Tillåt.',
+  blocked_by_policy:'Den här funktionen i Accounted är inte tillgänglig för sidan.',
+  server_unavailable:'Accounted svarade inte. Titta under Väntande i Accounted innan du försöker igen, så att inget läggs upp två gånger.',
+  upstream_error:'Något gick fel mot Accounted. Titta under Väntande i Accounted innan du försöker igen.',
+  held_export:m||'Kopplingar kan inte användas på den här sidan.',
+  tool_error:'Accounted sa nej: '+(m.length>300?m.slice(0,300)+'…':m)})[c]||('Fel mot Accounted: '+(m||c||'okänt'));
+}
+const payloadOf=r=>r&&r.payload!=null?r.payload:r;
+function opNo(p){if(!p||typeof p!=='object')return '';const o=p.pending_operation||p.operation||p;return o.operation_number!=null?'#'+o.operation_number:''}
+function txList(p){const a=Array.isArray(p)?p:(p&&(p.transactions||p.items||p.data))||[];return a.map(t=>({id:t.id||t.transaction_id,date:String(t.date||t.booking_date||t.transaction_date||'').slice(0,10),text:String(t.description||t.merchant_name||t.counterparty||t.text||''),amount:Math.round(Number(t.amount)*100)})).filter(t=>t.id)}
+async function checkAccounts(){
+ try{const p=payloadOf(await mcp.callTool(SRV,'accounted_list_accounts',{active_only:true,detail:'compact',limit:500}));haveAcc=new Set(((p&&p.accounts)||[]).map(a=>String(a.account_number)))}
+ catch(e){haveAcc=null;acct._accErr=errText(e)}
+ renderAcct();
+}
+function status(st){return st.msg?(st.ok&&st.done?`<div class="stamp" role="status">${esc(st.msg)}</div>`:`<p class="st ${st.ok?'':'err'}" role="status">${esc(st.msg)}</p>`)+(st.note?`<p class="st">${esc(st.note)}</p>`:''):''}
+function renderAcct(){
+ const box=$('acct');if(!box||!mcp)return;
+ if(!lastVs.length){box.innerHTML='<p class="mut">Fyll i belopp i SEK och välj bolag först.</p>';return}
+ const used=[...new Set(lastVs.flatMap(v=>v.lines.map(l=>String(l.acc))))],miss=haveAcc?used.filter(a=>!haveAcc.has(a)):[];
+ let h='';
+ if(acct._accErr)h+=`<p class="st err">${esc(acct._accErr)}</p>`;
+ if(miss.length)h+=`<p class="st err">Kontona ${esc(miss.join(', '))} finns inte i din kontoplan i Accounted. Lägg till dem där, eller ändra kontona ovan, innan du lägger upp.</p>`;
+ if(isSample)h+='<p class="st err">Du tittar på exempeldata. Ladda din egen rapport innan du lägger upp något.</p>';
+ for(const v of lastVs.filter(v=>v.stage==='earned'))h+=card(v,voucherForm(v,'e'+v.si,'Intäkten bokas som fordran sista dagen i månaden. Bankraden tar du när pengarna har kommit.'));
+ for(const v of lastVs.filter(v=>v.stage==='payout')){
+  const k='p'+v.si,st=acct[v.si]||{},priv=opt.dest[v.si]==='private';
+  let inner=`<div class="inl"><label>Pengarna kom till</label>${destSel(v.si)}</div>`;
+  if(priv){inner+=voucherForm(v,k,'Det finns ingen bankrad i Accounted, så verifikationen bokas mot eget uttag.');h+=card(v,inner);continue}
+  const single=opt.method==='faktura'||!(v.eu&&v.non),acc=opt.method==='faktura'?opt.acc.rec:(v.eu?opt.acc.eu:opt.acc.non);
+  inner+=`<p class="small mut" style="margin-top:10px">Sök upp bankraden på ${esc(A.kr(v.lines[0].d))}, så bokas den på ${esc(acc)} utan moms.</p><div class="btns"><button class="btn" type="button" data-find="${v.si}"${st.busy?' disabled':''}>${st.cands?'Sök igen':'Hitta bankraden i Accounted'}</button></div>`;
+  if(st.findErr)inner+=`<p class="st err">${esc(st.findErr)}</p>`;
+  if(st.cands){
+   inner+=st.cands.length?`<ul class="cands">${st.cands.map(c=>`<li><label><span><input type="radio" name="tx${v.si}" data-pick="${v.si}" value="${esc(c.id)}"${st.pick===c.id?' checked':''}> ${esc(c.date)} ${esc(c.text)}</span><span class="num">${esc(A.kr(c.amount))}${c.amount===v.lines[0].d?' ✓':''}</span></label></li>`).join('')}</ul>`
+    :'<p class="st">Ingen obokförd bankrad hittades. Synka banken i Accounted, eller lägg upp som verifikation nedan.</p>';
+   if(st.cands.length)inner+=single?`<div class="btns"><button class="btn dark" type="button" data-cat="${v.si}"${st.pick&&!st.busy&&!st.done&&!isSample?'':' disabled'}>Lägg upp bankraden med underlag</button></div>`:'<p class="st err">Utbetalningen delas på två konton (EU och utanför EU) och kan inte bokas direkt på bankraden. Lägg upp som verifikation och markera bankraden som hanterad i Accounted.</p>';
+  }
+  inner+=status(st)+`<details><summary>Ingen bankrad? Lägg upp som verifikation</summary>${voucherForm(v,k,'Använd bara om utbetalningen inte finns som bankrad i Accounted, annars bokas den två gånger.')}</details>`;
+  h+=card(v,inner);
+ }
+ box.innerHTML=h;
+}
+const card=(v,inner)=>`<div class="ver"><div class="fh"><span>${esc(v.title)}</span><span class="num">${esc(A.kr(v.tot))}</span></div><div class="body">${inner}</div></div>`;
+function voucherForm(v,k,lead){
+ const st=acct[k]||{},def=v.stage==='earned'?v.date:today();
+ return `<p class="small mut" style="margin-top:10px">${esc(lead)}</p><div class="inl"><label for="dt${k}">Datum</label><input type="date" id="dt${k}" data-date="${k}" value="${esc(st.date||def)}"><button class="btn dark" type="button" data-vou="${k}"${st.busy||st.done||isSample?' disabled':''}>Lägg upp verifikationen med underlag</button></div>${status(st)}`;
+}
+function notesFor(v){
+ const s=sources[v.si],buyers=A.parts(sources,opt).filter(p=>p.src===v.si&&p.ent).map(p=>A.ENT[p.ent].name+(A.ENT[p.ent].vat?' '+A.ENT[p.ent].vat:(p.ent==='ADI'&&opt.adiVat?' '+opt.adiVat:''))+(A.ENT[p.ent].eu?' (ruta 39)':' (ruta 40)'));
+ return ('Underlag: '+s.file+' ('+v.plat+', '+A.monthName(s.month)+'). Köpare: '+[...new Set(buyers)].join(', ')+'. Appbutiken är säljare mot konsumenten (art. 9a, förordning 282/2011); netto efter plattformens avgift, ingen svensk moms.').slice(0,1900);
+}
+
+/* The underlag: a PDF of the report rows, made in the browser */
+let jsp=null;
+function loadPdf(){if(window.jspdf)return Promise.resolve(window.jspdf);return jsp||(jsp=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>window.jspdf?res(window.jspdf):rej(new Error('PDF'));sc.onerror=()=>{jsp=null;rej(new Error('PDF'))};document.head.appendChild(sc)}))}
+const pdfTxt=x=>String(x??'').replace(/[–—−]/g,'-').replace(/[^\x20-\x7E\xA0-\xFF]/g,'?');
+async function makePdf(v){
+ const {jsPDF}=await loadPdf(),s=sources[v.si],doc=new jsPDF({unit:'mm',format:'a4'});
+ let y=18;const line=(t,size=10,bold=false,x=16)=>{if(y>282){doc.addPage();y=18}doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.text(pdfTxt(t),x,y);y+=size*.5+1.6};
+ line('Underlag: '+v.plat+' '+A.monthName(s.month),15,true);
+ line('Källfil: '+s.file);line('Återgiven '+today()+' med Appbutik till bokföring. Alla rader i rapporten är med.');y+=2;
+ doc.setFontSize(9);doc.splitTextToSize(pdfTxt(notesFor(v)),178).forEach(t=>line(t,9));y+=2;
+ line('Kontering',11,true);for(const l of v.lines)line(l.acc+'  '+l.txt+'  '+(l.d!=null?'debet '+kr2(l.d):'kredit '+kr2(l.c)));y+=2;
+ line('Rapportens rader',11,true);
+ const heads=s.kind==='google'?['Datum','Typ','Produkt','Land','Belopp']:s.sub==='pay'?['Region','Valuta','Enheter','Total Owed','Proceeds']:['Startdatum','Produkt','Land','Antal','Valuta','Belopp'];
+ const xs=s.kind==='google'?[16,46,80,162,178]:s.sub==='pay'?[16,90,112,136,166]:[16,42,120,136,152,172];
+ const row=(cells,bold)=>{if(y>282){doc.addPage();y=18}doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.5);cells.forEach((c,i)=>doc.text(pdfTxt(c).slice(0,i===2&&s.kind==='google'?48:40),xs[i],y));y+=5};
+ row(heads,true);
+ for(const r of s.lines){
+  if(s.kind==='google')row([r[0],r[1],r[2],r[3],kr2(r[4])]);
+  else if(s.sub==='pay')row([r[0],r[1],r[2],kr2(r[3]),kr2(r[5])+' '+r[4]]);
+  else row([r[0],r[1],r[2],r[3],r[4],kr2(r[5])]);
+ }
+ y+=2;line('Summa enligt rapporten: '+kr2(s.kind==='google'?s.net:s.groups.reduce((a,g)=>a+(g.sek!=null?g.sek:g.local),0))+(s.kind==='google'?' '+s.cur:''),10,true);
+ return doc.output('datauristring').split(',')[1];
+}
+async function uploadUnderlag(v){
+ const s=sources[v.si],name=('underlag-'+(v.plat==='Google Play'?'google-play':'app-store')+'-'+(s.month||today())+'.pdf');
+ const b64=await makePdf(v);
+ const p=payloadOf(await mcp.callTool(SRV,'accounted_upload_document',{file_name:name,file_content_base64:b64,mime_type:'application/pdf',idempotency_key:uuid()}));
+ const o=p&&typeof p==='object'?p:{};
+ return {inbox:o.inbox_item_id||(o.inbox_item&&o.inbox_item.id)||null,doc:o.document_id||(o.document&&o.document.id)||null};
+}
+async function findTx(si){
+ const v=lastVs.find(x=>x.stage==='payout'&&x.si===si),st=acct[si]=acct[si]||{};st.findErr='';st.busy=true;renderAcct();
+ try{
+  const p=payloadOf(await mcp.callTool(SRV,'accounted_list_uncategorized_transactions',{text:v.plat==='Google Play'?'Google':'Apple',limit:25}));
+  st.cands=txList(p).filter(c=>c.amount>0);
+  const ex=st.cands.find(c=>c.amount===v.lines[0].d);if(ex&&!st.pick)st.pick=ex.id;
+ }catch(e){st.findErr=errText(e)}
+ st.busy=false;renderAcct();
+}
+async function withUnderlag(st,v){
+ st.msg='Gör underlaget och laddar upp det…';st.ok=true;renderAcct();
+ try{const u=await uploadUnderlag(v);if(!u.inbox&&!u.doc)st.note='Underlaget laddades upp men kunde inte kopplas automatiskt. Koppla det när du godkänner.';return u}
+ catch(e){st.note='Underlaget kunde inte laddas upp ('+errText(e)+'). Bifoga rapporten när du godkänner.';return {}}
+}
+async function categorize(si){
+ const v=lastVs.find(x=>x.stage==='payout'&&x.si===si),st=acct[si];if(!st||!st.pick||st.busy||st.done||isSample)return;
+ const acc=opt.method==='faktura'?opt.acc.rec:(v.eu?opt.acc.eu:opt.acc.non);
+ st.busy=true;st.note='';const u=await withUnderlag(st,v);st.msg='Lägger upp…';renderAcct();
+ try{
+  const p=payloadOf(await mcp.callTool(SRV,'accounted_categorize_transaction',{transaction_id:st.pick,category:'income_services',account_override:acc,...(u.doc?{document_id:u.doc}:{}),notes:(v.plat+' '+A.monthName(v.month)+', se underlaget').slice(0,190),reason:notesFor(v),idempotency_key:uuid()}));
+  st.done=true;st.ok=true;st.msg='Väntar på godkännande i Accounted '+opNo(p);
+ }catch(e){st.ok=false;st.msg=errText(e)}
+ st.busy=false;renderAcct();
+}
+async function postVoucher(k){
+ const si=+k.slice(1),stage=k[0]==='e'?'earned':'payout',v=lastVs.find(x=>x.stage===stage&&x.si===si),st=acct[k]=acct[k]||{};if(st.busy||st.done||isSample)return;
+ const date=st.date||(stage==='earned'?v.date:today());
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){st.ok=false;st.msg='Välj ett datum.';renderAcct();return}
+ st.busy=true;st.note='';const u=await withUnderlag(st,v);st.msg='Lägger upp…';renderAcct();
+ try{
+  const lines=v.lines.map(l=>({account_number:String(l.acc),...(l.d!=null?{debit_amount:l.d/100}:{credit_amount:l.c/100}),line_description:l.txt}));
+  let p;
+  const base={entry_date:date,description:v.title,lines,notes:notesFor(v),reason:'Upplagd från verktyget Appbutik till bokföring utifrån plattformens månadsrapport.'};
+  try{p=payloadOf(await mcp.callTool(SRV,'accounted_create_voucher',u.inbox?{...base,inbox_item_id:u.inbox}:base))}
+  catch(e){if(!(u.inbox&&e&&e.code==='tool_error'))throw e;p=payloadOf(await mcp.callTool(SRV,'accounted_create_voucher',base));st.note='Underlaget ligger i Accounteds inkorg men kunde inte kopplas direkt. Koppla det när du godkänner.'}
+  st.done=true;st.ok=true;st.msg='Väntar på godkännande i Accounted '+opNo(p);
+ }catch(e){st.ok=false;st.msg=errText(e)}
+ st.busy=false;renderAcct();
+}
+
+$('file').addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''});
+const drop=$('drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length)addFiles([...e.dataTransfer.files])});
+$('btnSample').addEventListener('click',loadSample);
+$('btnClear').addEventListener('click',()=>{sources=[];isSample=false;fresh();render()});
+document.querySelectorAll('input[name=method]').forEach(r=>r.addEventListener('change',()=>{opt.method=r.value;render()}));
+['aEu','aNon','aBank','aRec','aGain','aLoss','aPriv'].forEach(id=>$(id).addEventListener('change',()=>render()));
+document.addEventListener('change',e=>{
+ const el=e.target,d=el.dataset;
+ if(d.sek){opt.sek[d.sek]=parseKr(el.value);render()}
+ else if(d.ent){opt.ent[d.ent]=el.value;render()}
+ else if(d.bank){opt.bank[d.bank]=parseKr(el.value);render()}
+ else if(d.dev){opt.devMoR[d.dev]=el.checked;render()}
+ else if(d.dest){opt.dest[d.dest]=el.value;render()}
+ else if(d.pick){(acct[d.pick]=acct[d.pick]||{}).pick=el.value;renderAcct()}
+ else if(d.date){(acct[d.date]=acct[d.date]||{}).date=el.value}
+ else if(el.id==='adiVat'){opt.adiVat=el.value.trim();render()}
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.find)findTx(+b.dataset.find);
+ else if(b.dataset.cat)categorize(+b.dataset.cat);
+ else if(b.dataset.vou)postVoucher(b.dataset.vou);
+});
+$('btnCopy').addEventListener('click',async()=>{
+ const ta=$('out');
+ try{await navigator.clipboard.writeText(ta.value);$('copied').textContent='Kopierat.'}
+ catch(err){ta.focus();ta.select();$('copied').textContent='Markerat. Tryck Ctrl+C (Cmd+C på Mac).'}
+});
+loadSample();
+(async()=>{try{if(!window.claude||!window.claude.use)return;mcp=await window.claude.use('mcp');if(!mcp)return;$('acctBox').hidden=false;$('leadP').hidden=true;renderAcct();checkAccounts()}catch(e){mcp=null}})();
+}
+</script>
+</body>
+</html>
