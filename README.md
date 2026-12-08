@@ -34,7 +34,7 @@ exempel här på GitHub Pages, kopierar du i stället en färdig text och klistr
 
 ![En verifikation med kontering och summarad](docs/kontering.png)
 
-<img src="docs/mobil.png" alt="Verktyget på en mobil i mörkt läge" width="300">
+<img src="docs/mobil.png" alt="Verktyget på en mobil" width="300">
 
 ## Regeln i korthet
 

@@ -4,18 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Appbutik till bokföring</title>
-<meta name="claude:search" content="Ett verktyg som läser månadsrapporter från Google Play Console och App Store Connect och gör om dem till bokföring. Man drar in rapportfilen och får nettot per betalande bolag, konteringen, momsrutorna och periodisk sammanställning, och kan lägga upp verifikationen med underlag i Accounted för godkännande eller ge en färdig text till Claude. Ser ut som ett grönt verifikationsblock på ett skrivbord, med förtryckta rutor, belopp i blått bläck och en röd stämpel.">
+<meta name="claude:search" content="Ett verktyg som läser månadsrapporter från Google Play Console och App Store Connect och gör om dem till bokföring. Man drar in rapportfilen och får nettot per betalande bolag, konteringen, momsrutorna och periodisk sammanställning, och kan lägga upp verifikationen med underlag i Accounted för godkännande eller ge en färdig text till Claude. Ser ut som ett grönt verifikationsblock på en vit sida, med förtryckta rutor, belopp i blått bläck och en röd stämpel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
 /* VOICE work: a bookkeeper's desk, calm and exact
    IDEA the green verifikationsblock: pre-printed slips in green, your figures in blue ballpoint, a red stamp
    PICTURE the verifikation slip with perforated top, net figure and VAT boxes 39 / 40 / 10
-   COLOUR desk #dfe4e0, paper #f6faf6, print green #24614f, ballpoint blue #1d3fa8, stamp red #b3261e
+   COLOUR white page, paper #f5faf7, print green #24614f, ballpoint blue #1d3fa8, stamp red #b3261e
    TYPE Barlow Semi Condensed for printed form text, Barlow for reading
    LAYOUT title on the desk; report slip left, verifikation slip right; only documents are paper */
-:root{color-scheme:light dark;--desk:light-dark(#dfe4e0,#111714);--paper:light-dark(#f6faf6,#19221e);--print:light-dark(#24614f,#86c9b2);--pen:light-dark(#1d3fa8,#9db6ff);--ink:light-dark(#1b2a24,#e4ece8);--mut:light-dark(#53645d,#9aaba4);--rule:light-dark(#b9d2c6,#2f4239);--wash:light-dark(#e6f0ea,#1f2b26);--stamp:light-dark(#b3261e,#ff8f80)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--desk:#ffffff;--paper:#f5faf7;--print:#24614f;--pen:#1d3fa8;--ink:#1b2a24;--mut:#53645d;--rule:#c4d9ce;--wash:#e8f1ec;--stamp:#b3261e}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(22px,3.6vw,48px) max(5vw,16px)}
@@ -37,7 +36,7 @@ button,input,select{font:inherit;color:inherit}
 .hd{padding-bottom:8px}
 .hd p{max-width:60ch;font-size:18px;margin-top:12px;color:var(--ink)}
 .top{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(22px,3vw,40px);align-items:start}
-.form,.ver{position:relative;background:var(--paper);border-radius:3px;box-shadow:0 1px 0 rgba(20,50,38,.10),0 14px 26px -16px rgba(20,50,38,.45);margin-top:8px}
+.form,.ver{position:relative;background:var(--paper);border:1px solid var(--rule);border-radius:3px;box-shadow:0 12px 24px -18px rgba(20,50,38,.45);margin-top:8px}
 .form::before,.ver::before{content:"";position:absolute;left:0;right:0;top:-5px;height:10px;background:radial-gradient(circle at 7px 5px,var(--desk) 3px,transparent 3.4px) 0 0/14px 10px repeat-x}
 .fh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:16px 16px 10px;border-bottom:2px solid var(--print);color:var(--print);font-weight:700;font-size:19px}
 .fh .mut,.fh .num{font-weight:500;font-size:16px;color:var(--pen)}
