@@ -1,7 +1,8 @@
 # Appbutik till bokföring
 
-Gör om månadsrapporten från Google Play eller App Store till en färdig verifikation i
-[Accounted](https://www.accounted.se). För svenska enskilda firmor och aktiebolag som säljer appar.
+Gör om månadsrapporten från Google Play eller App Store till en verifikation i
+[Accounted](https://www.accounted.se), och inget bokförs förrän du har godkänt. För svenska enskilda firmor och
+aktiebolag som säljer appar.
 
 **[Öppna verktyget →](https://famvibe.github.io/appbutik-bokforing/)** Ingen installation, inget konto.
 [Se demovideon (39 s)](docs/demo.mp4)

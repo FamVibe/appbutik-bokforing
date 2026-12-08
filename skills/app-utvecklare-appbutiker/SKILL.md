@@ -173,8 +173,14 @@ Se avsnitt 9, öppen fråga 1, om vilken period ruta 39 och den periodiska samma
 
 ## 6. Underlag och faktura
 
-- **Verifikation**: plattformens månadsrapport (PDF eller CSV) är underlaget. Ladda upp den till verifikationen
-  (`accounted_upload_document` och `accounted_link_document_to_voucher`). Bankraden ensam räcker inte.
+- **Verifikation**: plattformens månadsrapport är underlaget. Bankraden ensam räcker inte.
+  Accounted tar bara emot PDF och bilder som underlag, men Googles intäktsrapport och Apples rapporter är CSV- eller
+  textfiler. Gör då en PDF av rapporten: verktyget Appbutik till bokföring
+  (https://famvibe.github.io/appbutik-bokforing/) gör det automatiskt, eller be användaren spara rapporten eller
+  betalningssidan som PDF. Ladda upp PDF:en (`accounted_upload_document`) och koppla den till verifikationen
+  (`inbox_item_id` på `accounted_create_voucher`, `document_id` på `accounted_categorize_transaction`, eller
+  `accounted_link_document_to_voucher` efteråt). Spara också originalfilen, eftersom den är den ursprungliga
+  handlingen.
 - **Faktura till plattformen**: vid försäljning av tjänster till en beskattningsbar person i ett annat EU-land,
   där köparen är betalningsskyldig, gäller faktureringsskyldighet (ML 17 kap.). Om plattformen inte utfärdar en
   självfaktura (self-billing invoice) som uppfyller kraven: upprätta en egen månadsfaktura till Google Commerce
@@ -240,8 +246,9 @@ skatt kan begäras i deklarationen. Ge ingen procentsats utan att kontrollera.
    Payments and Financial Reports), eller leta i inkorgen med `accounted_list_inbox_items`.
 3. Dela upp beloppet per betalande bolag och konto enligt avsnitt 3. Visa uppdelningen för användaren i en
    tabell innan något bokförs.
-4. Skapa verifikationen med `accounted_create_voucher` (eller kategorisera bankraden) och koppla rapporten som
-   underlag. Allt stagas för godkännande; bokför inte utan användarens ja.
+4. Gör en PDF av rapporten om den är CSV (se avsnitt 6), ladda upp den och skapa verifikationen med
+   `accounted_create_voucher` (eller kategorisera bankraden) med underlaget kopplat. Allt stagas för godkännande;
+   bokför inte utan användarens ja.
 5. Spara fakta som återkommer med `accounted_remember_fact`, t.ex. "Utbetalningar från Google Payment avser
    Google Play, köpare Google Commerce Ltd IE9825613N, konto 3308".
 6. Vid momsdeklarationen: kontrollera med `accounted_get_vat_report` att 3308 hamnar i ruta 39 och 3305 i
