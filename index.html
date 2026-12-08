@@ -183,7 +183,9 @@ details summary{cursor:pointer;margin-top:14px;font-size:15px;color:var(--print)
  <section class="band sec" id="secVer"><div class="wrap"><h2>Kontering</h2><p class="mut lead" id="verLead"></p><div id="vers"></div></div></section>
  <section class="band sec" id="secVat"><div class="wrap grid2"><div><h2>Momsdeklaration</h2><div id="vat"></div></div><div><h2>Periodisk sammanställning</h2><div id="ps"></div></div></div></section>
  <section class="band sec" id="secClaude"><div class="wrap"><h2>Lägg upp i Accounted</h2>
-  <div id="acctBox" hidden><p class="mut lead" id="acctLead">Accounted är kopplat. Rapporten följer med som underlag i PDF, och allt hamnar som väntande tills du godkänner i Accounted.</p><div id="acct"></div><p class="mut small">Eller kopiera texten och klistra in den hos Claude:</p></div>
+  <div id="keyBox" hidden><p class="mut lead">Klistra in en API-nyckel från Accounted så kan sidan lägga upp verifikationen åt dig. Nyckeln stannar i servern på din dator tills du stänger den, och sparas inte i webbläsaren. Behörigheter som behövs: reports:read, transactions:read, transactions:write, bookkeeping:write och documents:write.</p>
+  <form class="inl" id="keyForm" autocomplete="off"><label for="keyIn">API-nyckel</label><input type="password" id="keyIn" placeholder="gnubok_sk_..." spellcheck="false"><button class="btn dark" type="submit">Koppla till Accounted</button></form><p class="st err" id="keyErr" role="status"></p></div>
+  <div id="acctBox" hidden><p class="mut lead" id="acctLead">Accounted är kopplat. Rapporten följer med som underlag i PDF, och allt hamnar som väntande tills du godkänner i Accounted.</p><div id="acct"></div><p class="small" id="keyOff" hidden><button class="btn" type="button" id="btnLogout">Koppla från nyckeln</button></p><p class="mut small">Eller kopiera texten och klistra in den hos Claude:</p></div>
   <p class="mut lead" id="leadP">Kopiera texten och klistra in den hos Claude med Accounted kopplat. Claude lägger upp verifikationen för ditt godkännande. Inget bokförs automatiskt.</p>
   <textarea id="out" readonly aria-label="Text till Claude"></textarea><div class="btns"><button class="btn dark" id="btnCopy" type="button">Kopiera</button><span id="copied" class="small mut" role="status"></span></div>
  </div></section>
@@ -695,9 +697,21 @@ loadSample();
  const show=lead=>{$('acctBox').hidden=false;$('leadP').hidden=true;if(lead)$('acctLead').textContent=lead;renderAcct();checkAccounts()};
  try{if(window.claude&&window.claude.use){mcp=await window.claude.use('mcp');if(mcp){show();return}}}catch(e){mcp=null}
  if(/^https?:$/.test(location.protocol)&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){
-  try{const st=await apiCall('status');if(st&&st.connected){api=st;show(st.mode==='test'?'Accounted är kopplat med en testnyckel. Sidan förhandsgranskar men sparar inget.':'Accounted är kopplat via din API-nyckel. En bankrad förhandsgranskas först och bokförs när du klickar. En verifikation blir ett utkast som du sparar i Accounted. Rapporten följer med som underlag i PDF.')}}catch(e){}
+  try{const st=await apiCall('status');if(st&&st.connected)connected(st);else $('keyBox').hidden=false}catch(e){}
  }
 })();
+function connected(st){
+ api=st;$('keyBox').hidden=true;$('keyOff').hidden=false;acct={};
+ $('acctBox').hidden=false;$('leadP').hidden=true;
+ $('acctLead').textContent=st.mode==='test'?'Accounted är kopplat med en testnyckel. Sidan förhandsgranskar men sparar inget.':'Accounted är kopplat via din API-nyckel. En bankrad förhandsgranskas först och bokförs när du klickar. En verifikation blir ett utkast som du sparar i Accounted. Rapporten följer med som underlag i PDF.';
+ renderAcct();checkAccounts();
+}
+$('keyForm').addEventListener('submit',async e=>{
+ e.preventDefault();const k=$('keyIn').value.trim();$('keyErr').textContent='Kopplar…';
+ try{const st=await apiCall('key',{body:{key:k}});$('keyIn').value='';$('keyErr').textContent='';connected(st)}
+ catch(err){$('keyErr').textContent=err&&err.status===401?'Accounted godkände inte nyckeln.':err&&['BAD_KEY','NO_COMPANY'].includes(err.code)?err.message:errText(err)}
+});
+$('btnLogout').addEventListener('click',async()=>{try{await apiCall('logout',{body:{}})}catch(e){}api=null;haveAcc=null;acct={};$('acctBox').hidden=true;$('keyOff').hidden=true;$('leadP').hidden=false;$('keyBox').hidden=false});
 }
 </script>
 </body>

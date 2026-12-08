@@ -45,7 +45,8 @@ Det finns två sätt: lokalt med en API-nyckel, eller inne i Claude med din Acco
 1. Skapa en API-nyckel i Accounted med behörigheterna `reports:read`, `transactions:read`, `transactions:write`,
    `bookkeeping:write` och `documents:write`. En testnyckel (`gnubok_sk_test_…`) förhandsgranskar bara och sparar
    inget, och den kan inte ladda upp underlag.
-2. Starta servern med nyckeln:
+2. Kör `npm start`, scrolla ner till **Lägg upp i Accounted**, klistra in nyckeln och klicka **Koppla till Accounted**.
+   Vill du hellre starta med nyckeln direkt går det också:
    ```
    # Windows PowerShell
    $env:ACCOUNTED_API_KEY="gnubok_sk_..."; npm start
@@ -58,7 +59,8 @@ Det finns två sätt: lokalt med en API-nyckel, eller inne i Claude med din Acco
    - **Verifikation**, till exempel när pengarna kom till privatkontot: den blir ett utkast med underlaget kopplat.
      Du sparar det i Accounted.
 
-Nyckeln stannar i servern på din dator och skickas aldrig till webbläsaren. Servern släpper bara igenom de anrop
+Nyckeln hålls bara i minnet i servern på din dator tills du stänger den eller klickar **Koppla från nyckeln**. Den
+sparas inte i webbläsaren eller i någon fil, och andra webbplatser kan inte använda din lokala server. Servern släpper bara igenom de anrop
 sidan behöver. Har nyckeln flera företag väljer du ett med `ACCOUNTED_COMPANY_ID`.
 
 **Inne i Claude**

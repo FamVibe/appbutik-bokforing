@@ -2,7 +2,8 @@
 // Rapporterna läses i webbläsaren. Med en API-nyckel från Accounted kan sidan även lägga upp i Accounted:
 //   Windows PowerShell:  $env:ACCOUNTED_API_KEY="gnubok_sk_..."; npm start
 //   macOS/Linux:         ACCOUNTED_API_KEY=gnubok_sk_... npm start
-// Nyckeln stannar i den här servern och skickas aldrig till webbläsaren.
+// Eller klistra in nyckeln på sidan. Den hålls bara i minnet i den här servern tills du stänger den,
+// och skickas aldrig tillbaka till webbläsaren.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +12,7 @@ const { exec } = require('child_process');
 
 const root = __dirname;
 const port = Number(process.env.PORT) || 5173;
-const KEY = (process.env.ACCOUNTED_API_KEY || '').trim();
+let KEY = (process.env.ACCOUNTED_API_KEY || '').trim();
 const BASE = (process.env.ACCOUNTED_API_URL || 'https://app.accounted.se/api/v1').replace(/\/$/, '');
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -75,6 +76,14 @@ async function upload({ file_name, base64, journal_entry_id }) {
 
 const routes = {
   'GET status': async () => status(),
+  'POST key': async (_q, b) => {
+    const k = String(b.key || '').trim();
+    if (!/^gnubok_sk_[A-Za-z0-9_-]{8,}$/.test(k)) throw Object.assign(new Error('Det ser inte ut som en API-nyckel från Accounted (gnubok_sk_...).'), { status: 400, code: 'BAD_KEY' });
+    const prev = KEY; KEY = k; company = null;
+    try { const st = await status(); if (!st.connected) throw Object.assign(new Error('Nyckeln når inget företag.'), { status: 400, code: 'NO_COMPANY' }); return st; }
+    catch (e) { KEY = prev; company = null; throw e; }
+  },
+  'POST logout': async () => { KEY = ''; company = null; return { connected: false, reason: 'no_key' }; },
   'GET accounts': async () => {
     const d = (await call('GET', `/companies/${await cid()}/accounts`, { query: { active: 'true' } })).data;
     return { accounts: ((d && d.accounts) || []).map((a) => ({ account_number: a.account_number, account_name: a.account_name })) };
@@ -121,10 +130,12 @@ async function api(req, res, name) {
   const send = (code, obj) => res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(obj));
   const host = (req.headers.host || '').split(':')[0];
   if (!['localhost', '127.0.0.1'].includes(host)) return send(403, { error: { code: 'FORBIDDEN', message: 'Endast lokalt' } });
+  const origin = req.headers.origin;
+  if (origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return send(403, { error: { code: 'FORBIDDEN', message: 'Endast från den lokala sidan' } });
   if (req.method === 'POST' && !String(req.headers['content-type'] || '').startsWith('application/json')) return send(415, { error: { code: 'JSON_ONLY', message: 'Skicka JSON' } });
   const fn = routes[`${req.method} ${name}`];
   if (!fn) return send(404, { error: { code: 'NOT_FOUND', message: 'Okänt anrop' } });
-  if (name !== 'status' && !KEY) return send(400, { error: { code: 'NO_KEY', message: 'Ingen API-nyckel. Starta med ACCOUNTED_API_KEY.' } });
+  if (!['status', 'key', 'logout'].includes(name) && !KEY) return send(400, { error: { code: 'NO_KEY', message: 'Ingen API-nyckel. Starta med ACCOUNTED_API_KEY.' } });
   let body = {};
   if (req.method === 'POST') {
     const chunks = []; let size = 0;
@@ -157,7 +168,7 @@ const server = http.createServer((req, res) => {
 server.listen(port, '127.0.0.1', () => {
   const url = `http://localhost:${port}/`;
   console.log(`Appbutik till bokföring körs på ${url}`);
-  console.log(KEY ? `Accounted: API-nyckel hittad (${KEY.startsWith('gnubok_sk_test_') ? 'testnyckel, inget sparas' : 'skarp nyckel'}).` : 'Accounted: ingen API-nyckel. Sidan fungerar, men lägger inte upp något. Se README.');
+  console.log(KEY ? `Accounted: API-nyckel hittad (${KEY.startsWith('gnubok_sk_test_') ? 'testnyckel, inget sparas' : 'skarp nyckel'}).` : 'Accounted: ingen API-nyckel än. Klistra in den på sidan för att lägga upp i Accounted.');
   console.log('Stoppa med Ctrl+C.');
   if (process.env.NO_OPEN) return;
   const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
