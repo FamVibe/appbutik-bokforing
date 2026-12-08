@@ -10,7 +10,7 @@ Två delar:
 - **Verktyget** (`index.html`): dra in månadsrapporten från Google Play Console eller App Store Connect. Du får
   nettot per betalande bolag, konteringen, momsrutorna och den periodiska sammanställningen, och kan lägga upp
   verifikationen i Accounted med rapporten som underlag.
-- **Skillen** (`skill/app-utvecklare-appbutiker/SKILL.md`): en instruktion som lär en AI-agent att bokföra
+- **Skillen** (`skills/app-utvecklare-appbutiker/SKILL.md`): en instruktion som lär en AI-agent att bokföra
   appbutiksintäkter, i Accounteds format för community-instruktioner.
 
 ## Kom igång
@@ -41,10 +41,11 @@ Då körs sidan inne i Claude och använder din egen Accounted-koppling.
 
 ### 3. Lär din AI att bokföra appintäkter (skillen)
 
-- **I Accounted:** ladda ner [`SKILL.md`](skill/app-utvecklare-appbutiker/SKILL.md), starta en chatt i Claude med
+- **I Accounted:** ladda ner [`SKILL.md`](skills/app-utvecklare-appbutiker/SKILL.md), starta en chatt i Claude med
   Accounted kopplat, bifoga filen och skriv *"Spara den här som egen instruktion i Accounted."* Den hamnar under
   Instruktioner → Egna och används sedan automatiskt när du bokför utbetalningar från Google och Apple.
-- **I Claude Code:** lägg mappen `skill/app-utvecklare-appbutiker` i `.claude/skills/` i ditt projekt.
+- **Med ett kommando** (Claude Code och andra agenter som läser skills): `npx skills add FamVibe/appbutik-bokforing`
+- **För hand i Claude Code:** lägg mappen `skills/app-utvecklare-appbutiker` i `.claude/skills/` i ditt projekt.
 - **I andra AI-verktyg:** klistra in innehållet i SKILL.md som instruktion.
 
 Testa genom att fråga: *"Hur bokför jag utbetalningen från Google Play?"* Svaret ska nämna Google Commerce Ltd,
