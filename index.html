@@ -137,6 +137,8 @@ th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:left;verti
 th{font-size:14px;color:var(--print);font-weight:600;border-bottom:2px solid var(--print)}
 td.r,th.r{text-align:right}
 .ver td.num,.ver td:first-child.num{color:var(--pen)}
+input.acc{width:4.6em;min-height:36px;padding:2px 2px;border:0;border-bottom:1.5px dashed var(--pen);background:transparent;color:var(--pen);font-size:15px;font-variant-numeric:tabular-nums;cursor:text}
+input.acc:hover{background:var(--wash)}
 .ver td+td,.ver th+th{border-left:1px solid var(--rule)}
 tr.sum td{border-top:2px solid var(--print);border-bottom:0;font-weight:600}
 .ver{margin-bottom:22px}
@@ -165,6 +167,7 @@ details summary{cursor:pointer;margin-top:14px;font-size:15px;color:var(--print)
 @media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}}
 </style>
+<datalist id="accList"></datalist>
 <main>
  <section class="band sec" id="secParts"><div class="wrap"><h2>Vem du sålde till</h2><p class="mut lead">Appbutiken räknas som säljare mot konsumenten. Du säljer en tjänst till plattformsbolaget, och det bolaget avgör momsrutan.</p><div id="parts"></div></div></section>
  <section class="band sec" id="secVer"><div class="wrap"><h2>Kontering</h2><p class="mut lead" id="verLead"></p><div id="vers"></div></div></section>
@@ -342,19 +345,19 @@ function vouchers(sources,ps,opt){
   const eu=mine.filter(p=>ENT[p.ent].eu).reduce((t,p)=>t+p.sek,0),non=mine.filter(p=>!ENT[p.ent].eu).reduce((t,p)=>t+p.sek,0),tot=eu+non;
   const plat=s.kind==='google'?'Google Play':'App Store';
   const bank=opt.bank&&opt.bank[si]!=null?opt.bank[si]:tot;
-  const priv=opt.dest&&opt.dest[si]==='private',bAcc=priv?a.priv:a.bank,bTxt=priv?'Mottaget på privatkonto (eget uttag)':'Företagskonto';
-  const cr=[];if(eu)cr.push({acc:a.eu,txt:'Försäljning tjänster till annat EU-land',c:eu});if(non)cr.push({acc:a.non,txt:'Försäljning tjänster utanför EU',c:non});
-  const neg=l=>l.c<0?{acc:l.acc,txt:l.txt,d:-l.c}:l;
+  const priv=opt.dest&&opt.dest[si]==='private',bAcc=priv?a.priv:a.bank,bTxt=priv?'Mottaget på privatkonto (eget uttag)':'Företagskonto',bRole=priv?'priv':'bank';
+  const cr=[];if(eu)cr.push({acc:a.eu,role:'eu',txt:'Försäljning tjänster till annat EU-land',c:eu});if(non)cr.push({acc:a.non,role:'non',txt:'Försäljning tjänster utanför EU',c:non});
+  const neg=l=>l.c<0?{acc:l.acc,role:l.role,txt:l.txt,d:-l.c}:l;
   if(opt.method==='kontant'){
-   vs.push({si,stage:'payout',plat,eu,non,tot,month:s.month,title:plat+'-utbetalning '+monthName(s.month),date:'Utbetalningsdagen',src:s.file,lines:[{acc:bAcc,txt:bTxt,d:bank},...cr.map(neg),...fx(bank-tot,a)]});
+   vs.push({si,stage:'payout',plat,eu,non,tot,month:s.month,title:plat+'-utbetalning '+monthName(s.month),date:'Utbetalningsdagen',src:s.file,lines:[{acc:bAcc,role:bRole,txt:bTxt,d:bank},...cr.map(neg),...fx(bank-tot,a)]});
   }else{
-   vs.push({si,stage:'earned',plat,eu,non,tot,month:s.month,title:plat+' '+monthName(s.month)+', intjänat',date:lastDay(s.month),src:s.file,lines:[{acc:a.rec,txt:'Kundfordran '+plat,d:tot},...cr.map(neg)]});
-   vs.push({si,stage:'payout',plat,eu,non,tot,month:s.month,title:plat+'-utbetalning för '+monthName(s.month),date:'Utbetalningsdagen',src:s.file,lines:[{acc:bAcc,txt:bTxt,d:bank},{acc:a.rec,txt:'Kundfordran '+plat,c:tot},...fx(bank-tot,a)]});
+   vs.push({si,stage:'earned',plat,eu,non,tot,month:s.month,title:plat+' '+monthName(s.month)+', intjänat',date:lastDay(s.month),src:s.file,lines:[{acc:a.rec,role:'rec',txt:'Kundfordran '+plat,d:tot},...cr.map(neg)]});
+   vs.push({si,stage:'payout',plat,eu,non,tot,month:s.month,title:plat+'-utbetalning för '+monthName(s.month),date:'Utbetalningsdagen',src:s.file,lines:[{acc:bAcc,role:bRole,txt:bTxt,d:bank},{acc:a.rec,role:'rec',txt:'Kundfordran '+plat,c:tot},...fx(bank-tot,a)]});
   }
  });
  return vs;
 }
-function fx(diff,a){if(!diff)return [];return diff>0?[{acc:a.gain,txt:'Valutakursvinst',c:diff}]:[{acc:a.loss,txt:'Valutakursförlust',d:-diff}]}
+function fx(diff,a){if(!diff)return [];return diff>0?[{acc:a.gain,role:'gain',txt:'Valutakursvinst',c:diff}]:[{acc:a.loss,role:'loss',txt:'Valutakursförlust',d:-diff}]}
 function kr(c){return (c<0?'−':'')+new Intl.NumberFormat('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Math.abs(c)/100).replace(/ /g,' ')+' kr'}
 function whole(c){return Math.round(c/100)}
 
@@ -417,8 +420,8 @@ function render(errs=[]){
  ${sources.some(s=>s.kind==='apple')?`<div class="inl"><label for="adiVat">Momsnummer för Apple Distribution International, från Apples underlag</label><input type="text" id="adiVat" value="${esc(opt.adiVat)}" placeholder="IE…"></div>`:''}`;
 
  const vs=A.vouchers(sources,ps,opt);lastVs=vs;
- $('verLead').textContent=opt.method==='kontant'?'Kontantmetoden: bokförs när pengarna kommer. Vid årets slut bokas intjänat men inte utbetalt upp som fordran.':'Faktureringsmetoden: intäkten bokas sista dagen i rapportmånaden och fordran stängs när pengarna kommer.';
- $('vers').innerHTML=vs.length?vs.map(v=>{const d=v.lines.reduce((a,l)=>a+(l.d||0),0);return `<div class="ver"><div class="fh"><span>${esc(v.title)}</span><span class="mut">Verifikation</span></div><div class="meta"><div><span class="lbl">Datum</span>${esc(v.date)}</div><div><span class="lbl">Underlag</span>${esc(v.src)}</div></div><div class="scroll"><table><thead><tr><th>Konto</th><th>Benämning</th><th class="r">Debet</th><th class="r">Kredit</th></tr></thead><tbody>${v.lines.map(l=>`<tr><td class="num">${esc(l.acc)}</td><td>${esc(l.txt)}</td><td class="r num">${l.d!=null?esc(kr2(l.d)):''}</td><td class="r num">${l.c!=null?esc(kr2(l.c)):''}</td></tr>`).join('')}<tr class="sum"><td></td><td>Summa</td><td class="r num">${esc(kr2(d))}</td><td class="r num">${esc(kr2(d))}</td></tr></tbody></table></div></div>`}).join(''):'<div class="empty">Fyll i belopp i SEK och välj bolag, så visas konteringen.</div>';
+ $('verLead').textContent=(opt.method==='kontant'?'Kontantmetoden: bokförs när pengarna kommer. Vid årets slut bokas intjänat men inte utbetalt upp som fordran.':'Faktureringsmetoden: intäkten bokas sista dagen i rapportmånaden och fordran stängs när pengarna kommer.')+' Klicka på ett kontonummer för att byta konto. Ändringen gäller alla verifikationer på sidan.';
+ $('vers').innerHTML=vs.length?vs.map(v=>{const d=v.lines.reduce((a,l)=>a+(l.d||0),0);return `<div class="ver"><div class="fh"><span>${esc(v.title)}</span><span class="mut">Verifikation</span></div><div class="meta"><div><span class="lbl">Datum</span>${esc(v.date)}</div><div><span class="lbl">Underlag</span>${esc(v.src)}</div></div><div class="scroll"><table><thead><tr><th>Konto</th><th>Benämning</th><th class="r">Debet</th><th class="r">Kredit</th></tr></thead><tbody>${v.lines.map(l=>`<tr><td class="num">${l.role?`<input class="acc" type="text" inputmode="numeric" list="accList" data-role="${l.role}" value="${esc(l.acc)}" aria-label="Konto för ${esc(l.txt)}" title="Byt konto">`:esc(l.acc)}</td><td>${esc(l.txt)}</td><td class="r num">${l.d!=null?esc(kr2(l.d)):''}</td><td class="r num">${l.c!=null?esc(kr2(l.c)):''}</td></tr>`).join('')}<tr class="sum"><td></td><td>Summa</td><td class="r num">${esc(kr2(d))}</td><td class="r num">${esc(kr2(d))}</td></tr></tbody></table></div></div>`}).join(''):'<div class="empty">Fyll i belopp i SEK och välj bolag, så visas konteringen.</div>';
 
  $('vat').innerHTML=`<table><tbody><tr><td><span class="no">39</span></td><td>Försäljning av tjänster till näringsidkare i annat EU-land</td><td class="r num"><strong>${A.whole(t.eu)} kr</strong></td></tr><tr><td><span class="no">40</span></td><td>Övrig försäljning av tjänster omsatta utom landet</td><td class="r num"><strong>${A.whole(t.non)} kr</strong></td></tr><tr><td><span class="no">10</span></td><td>Utgående moms 25 %</td><td class="r num">0 kr</td></tr></tbody></table><p class="small mut" style="margin-top:10px">Momsen mot konsumenterna tar plattformen ut och betalar. Ingen OSS-registrering behövs för den här försäljningen.</p>`;
  const psRows=[],g=ps.filter(p=>p.ent==='GCL'&&p.sek!=null).reduce((a,p)=>a+p.sek,0),ad=ps.filter(p=>p.ent==='ADI'&&p.sek!=null).reduce((a,p)=>a+p.sek,0);
@@ -484,8 +487,9 @@ function errText(e){
 const payloadOf=r=>r&&r.payload!=null?r.payload:r;
 function opNo(p){if(!p||typeof p!=='object')return '';const o=p.pending_operation||p.operation||p;return o.operation_number!=null?'#'+o.operation_number:''}
 function txList(p){const a=Array.isArray(p)?p:(p&&(p.transactions||p.items||p.data))||[];return a.map(t=>({id:t.id||t.transaction_id,date:String(t.date||t.booking_date||t.transaction_date||'').slice(0,10),text:String(t.description||t.merchant_name||t.counterparty||t.text||''),amount:Math.round(Number(t.amount)*100)})).filter(t=>t.id)}
+function fillAccList(list){$('accList').innerHTML=list.map(([n,t])=>`<option value="${esc(n)}">${esc(t)}</option>`).join('')}
 async function checkAccounts(){
- try{const p=payloadOf(await mcp.callTool(SRV,'accounted_list_accounts',{active_only:true,detail:'compact',limit:500}));haveAcc=new Set(((p&&p.accounts)||[]).map(a=>String(a.account_number)))}
+ try{const p=payloadOf(await mcp.callTool(SRV,'accounted_list_accounts',{active_only:true,detail:'compact',limit:500}));const all=(p&&p.accounts)||[];haveAcc=new Set(all.map(a=>String(a.account_number)));fillAccList(all.map(a=>[String(a.account_number),String(a.account_name||'')]))}
  catch(e){haveAcc=null;acct._accErr=errText(e)}
  renderAcct();
 }
@@ -613,6 +617,7 @@ document.addEventListener('change',e=>{
  else if(d.bank){opt.bank[d.bank]=parseKr(el.value);render()}
  else if(d.dev){opt.devMoR[d.dev]=el.checked;render()}
  else if(d.dest){opt.dest[d.dest]=el.value;render()}
+ else if(d.role){const id={eu:'aEu',non:'aNon',bank:'aBank',priv:'aPriv',rec:'aRec',gain:'aGain',loss:'aLoss'}[d.role],v=el.value.trim();if(id&&/^\d{4}$/.test(v)){$(id).value=v;acct={};render()}else{el.value=$(id).value}}
  else if(d.pick){(acct[d.pick]=acct[d.pick]||{}).pick=el.value;renderAcct()}
  else if(d.date){(acct[d.date]=acct[d.date]||{}).date=el.value}
  else if(el.id==='adiVat'){opt.adiVat=el.value.trim();render()}
@@ -628,6 +633,7 @@ $('btnCopy').addEventListener('click',async()=>{
  try{await navigator.clipboard.writeText(ta.value);$('copied').textContent='Kopierat.'}
  catch(err){ta.focus();ta.select();$('copied').textContent='Markerat. Tryck Ctrl+C (Cmd+C på Mac).'}
 });
+fillAccList([['3308','Försäljning tjänster till annat EU-land'],['3305','Försäljning tjänster till land utanför EU'],['3041','Försäljning tjänster, 25 % (om moms)'],['1930','Företagskonto'],['1940','Övriga bankkonton'],['2013','Övriga egna uttag'],['2018','Övriga egna insättningar'],['2893','Skuld till aktieägare (AB)'],['1510','Kundfordringar'],['1580','Fordringar för kontokort och kuponger'],['1680','Andra kortfristiga fordringar'],['3960','Valutakursvinster'],['7960','Valutakursförluster']]);
 loadSample();
 (async()=>{try{if(!window.claude||!window.claude.use)return;mcp=await window.claude.use('mcp');if(!mcp)return;$('acctBox').hidden=false;$('leadP').hidden=true;renderAcct();checkAccounts()}catch(e){mcp=null}})();
 }
