@@ -105,4 +105,4 @@ mot banken och Skatteverkets regler.
 
 ## Licens
 
-MIT. Byggt för Accounteds community-tävling Santa Claude 2026.
+MIT
