@@ -4,26 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Appbutik till bokföring</title>
-<meta name="claude:search" content="Ett verktyg som läser månadsrapporter från Google Play Console och App Store Connect och gör om dem till bokföring. Man drar in rapportfilen och får nettot per betalande bolag, konteringen, momsrutorna och periodisk sammanställning, och kan lägga upp verifikationen med underlag i Accounted för godkännande eller ge en färdig text till Claude. Ser ut som en tryckt bokföringsblankett i marinblått med numrerade momsrutor och en stämpel.">
+<meta name="claude:search" content="Ett verktyg som läser månadsrapporter från Google Play Console och App Store Connect och gör om dem till bokföring. Man drar in rapportfilen och får nettot per betalande bolag, konteringen, momsrutorna och periodisk sammanställning, och kan lägga upp verifikationen med underlag i Accounted för godkännande eller ge en färdig text till Claude. Ser ut som ett grönt verifikationsblock på ett skrivbord, med förtryckta rutor, belopp i blått bläck och en röd stämpel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
-/* VOICE work: a bookkeeper's printed form, exact and quiet
-   IDEA a Swedish verifikationsblankett: ruled cells, numbered VAT boxes, a stamp when it waits for approval
-   PICTURE the summary sheet: net figure, buyers on ruled lines, boxes 39 / 40 / 10 as on the VAT return
-   COLOUR white paper, navy print #18223d, pale form tint, red stamp #b8322a
-   TYPE IBM Plex Sans for text and titles, IBM Plex Mono for accounts and amounts
-   LAYOUT navy band with title; report form left, summary sheet right; one column under 760px */
-:root{color-scheme:light dark;--paper:light-dark(#ffffff,#0e1422);--ink:light-dark(#18223d,#e6eaf4);--mut:light-dark(#56617c,#9aa5c1);--rule:light-dark(#c7cfe1,#2c3653);--tint:light-dark(#f2f5fb,#141c2f);--band:light-dark(#18223d,#080c17);--bandink:#f4f6fb;--bandmut:#b7c1da;--stamp:light-dark(#b8322a,#ff8f82)}
+/* VOICE work: a bookkeeper's desk, calm and exact
+   IDEA the green verifikationsblock: pre-printed slips in green, your figures in blue ballpoint, a red stamp
+   PICTURE the verifikation slip with perforated top, net figure and VAT boxes 39 / 40 / 10
+   COLOUR desk #dfe4e0, paper #f6faf6, print green #24614f, ballpoint blue #1d3fa8, stamp red #b3261e
+   TYPE Barlow Semi Condensed for printed form text, Barlow for reading
+   LAYOUT title on the desk; report slip left, verifikation slip right; only documents are paper */
+:root{color-scheme:light dark;--desk:light-dark(#dfe4e0,#111714);--paper:light-dark(#f6faf6,#19221e);--print:light-dark(#24614f,#86c9b2);--pen:light-dark(#1d3fa8,#9db6ff);--ink:light-dark(#1b2a24,#e4ece8);--mut:light-dark(#53645d,#9aaba4);--rule:light-dark(#b9d2c6,#2f4239);--wash:light-dark(#e6f0ea,#1f2b26);--stamp:light-dark(#b3261e,#ff8f80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-h1,h2,h3{font-weight:600;letter-spacing:-.015em;line-height:1.1;margin:0;text-wrap:balance}
-h1{font-size:clamp(32px,4.2vw,46px)}h2{font-size:clamp(22px,2.3vw,27px);margin-bottom:6px}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.6vw,48px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3,.fh,.lbl,th,.no,.btn,.seg label{font-family:"Barlow Semi Condensed",Barlow,sans-serif}
+h1,h2,h3{font-weight:700;letter-spacing:-.01em;line-height:1.02;margin:0;color:var(--print);text-wrap:balance}
+h1{font-size:clamp(40px,6vw,68px)}h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:6px}
 p{margin:0 0 10px}.mut{color:var(--mut)}.small{font-size:14px}
-.mono,.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pen{color:var(--pen)}
 button,input,select{font:inherit;color:inherit}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -32,61 +34,65 @@ button,input,select{font:inherit;color:inherit}
 <body>
 
 <style>
-.mast{background:var(--band);color:var(--bandink)}
-.mast .wrap{display:grid;gap:10px}
-.mast p{color:var(--bandmut);max-width:68ch;margin:0}
-.top{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
-.form{border:1.5px solid var(--ink);background:var(--paper)}
-.fh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:10px 14px;border-bottom:1.5px solid var(--ink);font-weight:600}
-.fh .mut{font-weight:400;font-size:14px}
-.cell{padding:10px 14px;border-bottom:1px solid var(--rule)}
+.hd{padding-bottom:8px}
+.hd p{max-width:60ch;font-size:18px;margin-top:12px;color:var(--ink)}
+.top{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(22px,3vw,40px);align-items:start}
+.form,.ver{position:relative;background:var(--paper);border-radius:3px;box-shadow:0 1px 0 rgba(20,50,38,.10),0 14px 26px -16px rgba(20,50,38,.45);margin-top:8px}
+.form::before,.ver::before{content:"";position:absolute;left:0;right:0;top:-5px;height:10px;background:radial-gradient(circle at 7px 5px,var(--desk) 3px,transparent 3.4px) 0 0/14px 10px repeat-x}
+.fh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:16px 16px 10px;border-bottom:2px solid var(--print);color:var(--print);font-weight:700;font-size:19px}
+.fh .mut,.fh .num{font-weight:500;font-size:16px;color:var(--pen)}
+.cell{padding:12px 16px;border-bottom:1px solid var(--rule)}
 .cell:last-child{border-bottom:0}
-.lbl{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
-.drop{display:block;position:relative;background:var(--tint);border:1px dashed var(--rule);padding:16px 14px;cursor:pointer;transition:border-color .15s}
-.drop.over,.drop:focus-within{border-color:var(--ink)}
-.drop strong{display:block;font-weight:600}
+.lbl{display:block;font-size:14px;font-weight:500;color:var(--print);margin-bottom:4px}
+.drop{display:block;position:relative;border:1.5px dashed var(--print);border-radius:3px;padding:16px;cursor:pointer;background:var(--wash);transition:background-color .15s}
+.drop.over,.drop:focus-within{background:var(--paper)}
+.drop strong{display:block;font-weight:600;color:var(--print)}
 .drop input{position:absolute;width:1px;height:1px;opacity:0}
 .files{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
-.files li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--rule)}
-.sample{font-size:13px;color:var(--stamp);margin:8px 0 0}
-.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ink)}
-.seg label{display:flex;align-items:center;justify-content:center;min-height:44px;padding:6px;font-size:15px;cursor:pointer;text-align:center}
-.seg label+label{border-left:1px solid var(--ink)}
+.files li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dotted var(--rule);color:var(--pen)}
+.files li .mut{color:var(--mut)}
+.sample{font-size:14px;color:var(--stamp);margin:8px 0 0}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--print);border-radius:3px;overflow:hidden}
+.seg label{display:flex;align-items:center;justify-content:center;min-height:44px;padding:6px;font-size:16px;font-weight:600;cursor:pointer;text-align:center;color:var(--print)}
+.seg label+label{border-left:1.5px solid var(--print)}
 .seg input{position:absolute;opacity:0}
-.seg label:has(input:checked){background:var(--ink);color:var(--paper);font-weight:600}
-.seg label:has(input:focus-visible){outline:2px solid var(--stamp);outline-offset:-4px}
-.accs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:1px solid var(--rule)}
-.accs label{display:grid;gap:0;padding:6px 10px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--rule)}
-.accs label:nth-child(odd){border-right:1px solid var(--rule)}
-.accs label:nth-last-child(-n+1){border-bottom:0}
-.accs input{border:0;padding:2px 0;min-height:30px;background:transparent;font-family:"IBM Plex Mono",monospace;font-size:16px;color:var(--ink)}
-input[type=text],select,input[type=date]{min-height:44px;border:1px solid var(--rule);border-radius:0;background:var(--paper);padding:8px 10px;font-size:16px;width:100%}
-.accs input[type=text]{border:0;min-height:30px;padding:2px 0}
-input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--stamp);outline-offset:2px}
-.btn{min-height:44px;border:1.5px solid var(--ink);background:var(--paper);padding:8px 14px;font-weight:600;cursor:pointer}
-.btn.dark{background:var(--ink);color:var(--paper)}
+.seg label:has(input:checked){background:var(--print);color:var(--paper)}
+.seg label:has(input:focus-visible){outline:2px solid var(--pen);outline-offset:-4px}
+.accs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.accs label{display:grid;padding:6px 0 6px;font-size:13px;color:var(--print);border-bottom:1px solid var(--rule);font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:500}
+.accs label:nth-child(odd){padding-right:12px}
+.accs input{border:0;padding:0;min-height:32px;background:transparent;font-size:20px;color:var(--pen);font-variant-numeric:tabular-nums}
+input[type=text],select,input[type=date]{min-height:44px;border:0;border-bottom:1.5px solid var(--print);border-radius:0;background:transparent;padding:8px 2px;font-size:16px;width:100%;color:var(--pen)}
+.accs input[type=text]{border:0;min-height:32px;padding:0}
+select{cursor:pointer}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+.btn{min-height:44px;border:1.5px solid var(--print);border-radius:3px;background:transparent;padding:8px 16px;font-weight:600;font-size:16px;color:var(--print);cursor:pointer}
+.btn:hover{background:var(--wash)}
+.btn.dark{background:var(--print);color:var(--paper)}
+.btn.dark:hover{background:color-mix(in srgb,var(--print) 88%,#000)}
 .btn:disabled{opacity:.45;cursor:default}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.total{padding:16px 14px 14px;border-bottom:1px solid var(--rule)}
-.big{font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:clamp(40px,6.4vw,68px);line-height:1;letter-spacing:-.03em;margin:4px 0 8px}
-.total .note{font-size:15px;color:var(--mut)}
-.buy{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--rule)}
-.buy .who{font-weight:600}.buy .land{font-size:13px;color:var(--mut)}
-.buy .track{grid-column:1/-1;height:6px;background:var(--tint);border:1px solid var(--rule)}
-.buy .fill{height:100%;background:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.total{padding:18px 16px 16px;border-bottom:1px solid var(--rule)}
+.big{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:600;font-size:clamp(52px,7.6vw,92px);line-height:.95;letter-spacing:-.02em;margin:6px 0 10px;color:var(--pen);font-variant-numeric:tabular-nums}
+.total .note{font-size:16px;color:var(--mut)}
+.buy{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--rule)}
+.buy .who{font-weight:600}.buy .land{font-size:14px;color:var(--mut)}
+.buy>.num{color:var(--pen);font-size:18px}
+.buy .track{grid-column:1/-1;height:5px;background:var(--wash);border-radius:3px;overflow:hidden}
+.buy .fill{height:100%;background:var(--pen);border-radius:3px}
 .buy.non .fill{background:var(--mut)}
-.no{display:inline-grid;place-items:center;min-width:2.2em;height:1.9em;border:1.5px solid var(--ink);font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:500;padding:0 4px}
+.no{display:inline-grid;place-items:center;min-width:2.3em;height:1.9em;border:1.5px solid var(--print);border-radius:2px;color:var(--print);font-size:15px;font-weight:700;padding:0 4px}
 .rutor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.ruta{padding:12px 14px;display:grid;gap:4px}
+.ruta{padding:14px 16px 16px;display:grid;gap:6px;align-content:start}
 .ruta+.ruta{border-left:1px solid var(--rule)}
 .ruta .no{justify-self:start}
-.ruta .t{font-size:13px;color:var(--mut);line-height:1.3}
-.ruta b{font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:22px}
-.empty{padding:26px 14px;color:var(--mut)}
+.ruta .t{font-size:14px;color:var(--mut);line-height:1.3}
+.ruta b{font-weight:600;font-size:26px;color:var(--pen);font-variant-numeric:tabular-nums}
+.empty{padding:28px 16px;color:var(--mut)}
 @media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:420px){.rutor{grid-template-columns:minmax(0,1fr)}.ruta+.ruta{border-left:0;border-top:1px solid var(--rule)}}
+@media(max-width:440px){.rutor{grid-template-columns:minmax(0,1fr)}.ruta+.ruta{border-left:0;border-top:1px solid var(--rule)}}
 </style>
-<header class="band mast">
+<header class="band hd">
  <div class="wrap">
   <h1>Appbutik till bokföring</h1>
   <p>Gör om månadsrapporten från Google Play eller App Store till en verifikation: nettot per betalande bolag, konteringen, momsrutorna och den periodiska sammanställningen. Rapporten läses i din webbläsare.</p>
@@ -126,34 +132,37 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 </section>
 
 <style>
-.sec{border-top:1.5px solid var(--ink)}
-.sec .lead{max-width:70ch;margin-bottom:16px}
+.sec .lead{max-width:66ch;margin-bottom:18px}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-th{font-size:13px;color:var(--mut);font-weight:500;border-bottom:1.5px solid var(--ink)}
+th{font-size:14px;color:var(--print);font-weight:600;border-bottom:2px solid var(--print)}
 td.r,th.r{text-align:right}
-td+td,th+th{border-left:1px solid var(--rule)}
-tr.sum td{border-top:1.5px solid var(--ink);border-bottom:0;font-weight:600}
-.ver{border:1.5px solid var(--ink);margin-bottom:16px}
+.ver td.num,.ver td:first-child.num{color:var(--pen)}
+.ver td+td,.ver th+th{border-left:1px solid var(--rule)}
+tr.sum td{border-top:2px solid var(--print);border-bottom:0;font-weight:600}
+.ver{margin-bottom:22px}
 .ver .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));border-bottom:1px solid var(--rule)}
-.ver .meta div{padding:8px 14px}
+.ver .meta div{padding:10px 16px;color:var(--pen)}
 .ver .meta div+div{border-left:1px solid var(--rule)}
-.ver .body{padding:12px 14px}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,40px)}
-.warns{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
-.warns li{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--rule)}
-.warns li::before{content:"Obs";font-weight:600;color:var(--stamp)}
-.inl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:8px}
-.inl>label{font-size:14px}
+.ver .body{padding:12px 16px 16px}
+.ver .scroll{padding:0 6px 6px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,44px)}
+.warns{list-style:none;margin:0;padding:0}
+.warns li{padding:12px 0 12px 18px;border-bottom:1px solid var(--rule);position:relative;max-width:78ch}
+.warns li::before{content:"";position:absolute;left:0;top:21px;width:7px;height:7px;border-radius:50%;background:var(--stamp)}
+.inl{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:10px}
+.inl>label{font-size:15px}
 .inl input,.inl select{width:auto;flex:1 1 13em}
-textarea{width:100%;min-height:240px;font:14px/1.5 "IBM Plex Mono",ui-monospace,monospace;border:1px solid var(--rule);padding:12px;background:var(--tint);color:var(--ink)}
-.stamp{display:inline-block;margin-top:10px;border:2px solid var(--stamp);color:var(--stamp);padding:5px 12px;font-weight:600;font-size:15px;transform:rotate(-1.5deg);animation:thunk .25s ease-out}
-.st{font-size:14px;margin-top:8px}.st.err{color:var(--stamp)}
-@keyframes thunk{from{transform:rotate(-1.5deg) scale(1.25);opacity:0}to{transform:rotate(-1.5deg) scale(1);opacity:1}}
-.cands{list-style:none;margin:10px 0;padding:0;border-top:1px solid var(--rule)}
-.cands label{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule);padding:8px 4px;min-height:44px;cursor:pointer}
-.cands label:has(input:checked){background:var(--tint)}
-details summary{cursor:pointer;margin-top:12px;font-size:14px}
+textarea{width:100%;min-height:230px;font:15px/1.5 Barlow,system-ui,sans-serif;border:1.5px solid var(--rule);border-radius:3px;padding:12px 14px;background:var(--paper);color:var(--pen)}
+.stamp{display:inline-block;margin-top:12px;border:2.5px solid var(--stamp);border-radius:4px;color:var(--stamp);padding:5px 14px;font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;font-size:17px;transform:rotate(-2deg);animation:thunk .28s cubic-bezier(.2,1.6,.4,1)}
+.st{font-size:15px;margin-top:8px}.st.err{color:var(--stamp)}
+@keyframes thunk{from{transform:rotate(-2deg) scale(1.35);opacity:0}to{transform:rotate(-2deg) scale(1);opacity:1}}
+.cands{list-style:none;margin:10px 0;padding:0}
+.cands label{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px dotted var(--rule);padding:8px 2px;min-height:44px;cursor:pointer;color:var(--pen)}
+.cands label:has(input:checked){background:var(--wash)}
+details summary{cursor:pointer;margin-top:14px;font-size:15px;color:var(--print)}
+.foot{color:var(--mut)}
+.foot p{max-width:80ch}
 @media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}}
 </style>
@@ -169,7 +178,7 @@ details summary{cursor:pointer;margin-top:12px;font-size:14px}
  <section class="band sec" id="secWarn"><div class="wrap"><h2>Att kontrollera</h2><ul class="warns" id="warns"></ul></div></section>
  <section class="band sec" id="secDetail"><div class="wrap"><h2>Rapporten i detalj</h2><div id="detail"></div></div></section>
 </main>
-<footer class="band mast"><div class="wrap small">
+<footer class="band foot"><div class="wrap small">
  <p>Bygger på instruktionen app-utvecklare-appbutiker: appbutiken är säljare mot konsumenten enligt artikel 9a i genomförandeförordning (EU) 282/2011, och du säljer en tjänst till plattformsbolaget (ruta 39 inom EU, ruta 40 utanför). Nettot efter plattformens avgift är din försäljning. Ett hjälpmedel, inte skatterådgivning: stäm av mot banken och Skatteverkets regler.</p>
  <p>Google Commerce Ltd, momsnummer IE9825613N enligt Googles sida "About Google Play". Apple-bolag per valuta enligt App Store Connect Help, "Apple legal entities". Källkod: github.com/FamVibe/appbutik-bokforing (MIT).</p>
 </div></footer>
