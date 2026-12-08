@@ -15,10 +15,40 @@ Två delar:
 
 ## Kom igång
 
-1. Ladda ner rapporten: Play Console → Ladda ned rapporter → Ekonomi → Intäktsrapporter (CSV), eller
-   App Store Connect → Payments and Financial Reports (CSV).
-2. Öppna verktyget och dra in filen. Vill du bara prova finns påhittade rapporter i mappen `exempel/`.
-3. Lägg upp i Accounted. Inget bokförs automatiskt, allt hamnar som väntande tills du godkänner.
+Det finns tre sätt att använda det här. Välj det som passar dig.
+
+### 1. Prova verktyget direkt, utan installation
+
+1. Öppna **https://famvibe.github.io/appbutik-bokforing/**
+2. Ladda ner månadsrapporten:
+   - **Google Play:** Play Console → Ladda ned rapporter → Ekonomi → Intäktsrapporter. Välj månad och ladda ner CSV-filen.
+   - **App Store:** App Store Connect → Payments and Financial Reports. Välj månad och exportera som CSV.
+3. Dra in filen på sidan. Du får nettot, konteringen, momsrutorna och en text att kopiera till Claude.
+   Vill du bara titta finns påhittade rapporter i mappen [`exempel/`](exempel/).
+
+### 2. Lägg upp verifikationen direkt i Accounted
+
+Då körs sidan inne i Claude och använder din egen Accounted-koppling.
+
+1. Koppla Accounted till Claude enligt [Accounteds guide](https://www.accounted.se/docs/api/anslut-claude).
+2. Starta en ny chatt i Claude och skriv:
+   > Hämta https://github.com/FamVibe/appbutik-bokforing/blob/main/index.html och publicera den som en
+   > artifact som får använda min Accounted-koppling med verktygen accounted_list_accounts,
+   > accounted_list_uncategorized_transactions, accounted_categorize_transaction, accounted_create_voucher
+   > och accounted_upload_document.
+3. Öppna sidan, dra in rapporten och scrolla ner till **Lägg upp i Accounted**. Tillåt kopplingen när Claude frågar.
+4. Godkänn verifikationen under Väntande i Accounted. Inget bokförs innan du har godkänt.
+
+### 3. Lär din AI att bokföra appintäkter (skillen)
+
+- **I Accounted:** ladda ner [`SKILL.md`](skill/app-utvecklare-appbutiker/SKILL.md), starta en chatt i Claude med
+  Accounted kopplat, bifoga filen och skriv *"Spara den här som egen instruktion i Accounted."* Den hamnar under
+  Instruktioner → Egna och används sedan automatiskt när du bokför utbetalningar från Google och Apple.
+- **I Claude Code:** lägg mappen `skill/app-utvecklare-appbutiker` i `.claude/skills/` i ditt projekt.
+- **I andra AI-verktyg:** klistra in innehållet i SKILL.md som instruktion.
+
+Testa genom att fråga: *"Hur bokför jag utbetalningen från Google Play?"* Svaret ska nämna Google Commerce Ltd,
+konto 3308, ruta 39 och att man bokför nettot.
 
 ## Lägg upp direkt i Accounted
 
