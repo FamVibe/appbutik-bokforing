@@ -1,0 +1,13 @@
+{
+  "name": "appbutik-bokforing",
+  "version": "1.0.0",
+  "description": "Bokför intäkter från Google Play och App Store i Accounted",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

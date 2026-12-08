@@ -26,6 +26,16 @@ Det finns tre sätt att använda det här. Välj det som passar dig.
 3. Dra in filen på sidan. Du får nettot, konteringen, momsrutorna och en text att kopiera till Claude.
    Vill du bara titta finns påhittade rapporter i mappen [`exempel/`](exempel/).
 
+**Vill du köra sidan på din egen dator?** Det kräver Node.js 18 eller senare och inga andra paket:
+
+```
+git clone https://github.com/FamVibe/appbutik-bokforing && cd appbutik-bokforing
+npm start
+```
+
+Sidan öppnas på http://localhost:5173 i din webbläsare. Du kan också dubbelklicka på `index.html`,
+eftersom sidan är en enda fil.
+
 ### 2. Lägg upp verifikationen direkt i Accounted
 
 Då körs sidan inne i Claude och använder din egen Accounted-koppling.
